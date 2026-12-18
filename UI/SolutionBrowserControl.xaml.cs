@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Threading;
 using DTE = EnvDTE.DTE;
 using DiagnosticsProcess = System.Diagnostics.Process;
 using DiagnosticsProcessStartInfo = System.Diagnostics.ProcessStartInfo;
@@ -58,7 +59,15 @@ namespace SolutionBrowser.UI
 
             if (RootPaths.Count > 0 && _solutions.Count == 0)
             {
-                StartScan();
+                // Let Visual Studio render and activate the tool window before the
+                // background directory enumeration begins.
+                Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+                {
+                    if (IsLoaded && RootPaths.Count > 0 && _solutions.Count == 0)
+                    {
+                        StartScan();
+                    }
+                }));
             }
         }
 
@@ -72,6 +81,17 @@ namespace SolutionBrowser.UI
             if (IsLoaded)
             {
                 SaveSettings();
+
+                if (ShowOnStartupCheckBox.IsChecked == true)
+                {
+                    MessageBox.Show(
+                        "Solution Browser will open automatically after Visual Studio has finished starting. " +
+                        "For the cleanest startup experience, set Tools > Options > Environment > General > " +
+                        "On startup, open to Empty environment. Solution Browser does not change this Visual Studio setting automatically.",
+                        "Solution Browser startup",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
             }
         }
 

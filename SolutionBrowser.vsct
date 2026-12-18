@@ -1,56 +1,68 @@
 <?xml version="1.0" encoding="utf-8"?>
 <CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable">
-  <Extern href="stdidcmd.h" />
-  <Extern href="vsshlids.h" />
+	<Extern href="stdidcmd.h" />
+	<Extern href="vsshlids.h" />
 
-  <Commands package="guidSolutionBrowserPackage">
-    <Menus>
-      <Menu guid="guidSolutionBrowserCmdSet" id="SolutionBrowserToolbar" type="Toolbar">
-        <Strings>
-          <ButtonText>Solution Browser</ButtonText>
-          <CommandName>Solution Browser</CommandName>
-        </Strings>
-      </Menu>
-    </Menus>
+	<Commands package="guidSolutionBrowserPackage">
+		<Menus>
+			<Menu guid="guidSolutionBrowserCmdSet" id="SolutionBrowserToolbar" type="Toolbar">
+				<Strings>
+					<ButtonText>Solution Browser</ButtonText>
+					<CommandName>Solution Browser</CommandName>
+				</Strings>
+			</Menu>
+		</Menus>
 
-    <Groups>
-      <Group guid="guidSolutionBrowserCmdSet" id="SolutionBrowserToolbarGroup" priority="0x0600">
-        <Parent guid="guidSolutionBrowserCmdSet" id="SolutionBrowserToolbar" />
-      </Group>
-    </Groups>
+		<Groups>
+			<Group guid="guidSolutionBrowserCmdSet" id="SolutionBrowserToolbarGroup" priority="0x0600">
+				<Parent guid="guidSolutionBrowserCmdSet" id="SolutionBrowserToolbar" />
+			</Group>
+		</Groups>
 
-    <Buttons>
-      <Button guid="guidSolutionBrowserCmdSet" id="cmdidOpenSolutionBrowser" priority="0x0100" type="Button">
-        <Parent guid="guidSHLMainMenu" id="IDG_VS_WNDO_OTRWNDWS1" />
-        <Icon guid="guidSolutionBrowserImages" id="bmpSolutionBrowser" />
-        <Strings>
-          <ButtonText>Solution Browser</ButtonText>
-          <ToolTipText>Search configured folders for Visual Studio solutions</ToolTipText>
-          <CommandName>Solution Browser</CommandName>
-        </Strings>
-      </Button>
-    </Buttons>
+		<Buttons>
+			<Button guid="guidSolutionBrowserCmdSet" id="cmdidOpenSolutionBrowser" priority="0x0100" type="Button">
+				<Parent guid="guidSHLMainMenu" id="IDG_VS_WNDO_OTRWNDWS1" />
+				<Icon guid="guidSolutionBrowserImages" id="bmpSolutionBrowser" />
+				<Strings>
+					<ButtonText>Solution Browser</ButtonText>
+					<ToolTipText>Search configured folders for Visual Studio solutions</ToolTipText>
+					<CommandName>Solution Browser</CommandName>
+				</Strings>
+			</Button>
+		</Buttons>
 
-    <Bitmaps>
-      <Bitmap guid="guidSolutionBrowserImages" href="Resources\SolutionBrowser.png" usedList="bmpSolutionBrowser" />
-    </Bitmaps>
-  </Commands>
 
-  <CommandPlacements>
-    <CommandPlacement guid="guidSolutionBrowserCmdSet" id="cmdidOpenSolutionBrowser" priority="0x0100">
-      <Parent guid="guidSolutionBrowserCmdSet" id="SolutionBrowserToolbarGroup" />
-    </CommandPlacement>
-  </CommandPlacements>
+		<Bitmaps>
+			<Bitmap guid="guidSolutionBrowserImages" href="Resources\SolutionBrowser.png" usedList="bmpSolutionBrowser" />
+		</Bitmaps>
+	</Commands>
 
-  <Symbols>
-    <GuidSymbol name="guidSolutionBrowserPackage" value="{5B492C42-2C3C-441F-BDCB-AD84A7806F4B}" />
-    <GuidSymbol name="guidSolutionBrowserCmdSet" value="{B9C1C129-4C03-42AE-AE10-5E3B1CF68761}">
-      <IDSymbol name="SolutionBrowserToolbarGroup" value="0x1021" />
-      <IDSymbol name="SolutionBrowserToolbar" value="0x1100" />
-      <IDSymbol name="cmdidOpenSolutionBrowser" value="0x0100" />
-    </GuidSymbol>
-    <GuidSymbol name="guidSolutionBrowserImages" value="{F93E1A19-BD28-4DA2-83EC-8E13A3A5BBE2}">
-      <IDSymbol name="bmpSolutionBrowser" value="1" />
-    </GuidSymbol>
-  </Symbols>
+	<CommandPlacements>
+		<CommandPlacement guid="guidSolutionBrowserCmdSet" id="cmdidOpenSolutionBrowser" priority="0x0100">
+			<Parent guid="guidSolutionBrowserCmdSet" id="SolutionBrowserToolbarGroup" />
+		</CommandPlacement>
+	</CommandPlacements>
+
+	<!-- KeyBindings is a direct child of CommandTable, not Commands.
+       Ctrl+Alt+P is already Visual Studio's Attach to Process shortcut,
+       so use a less collision-prone default. -->
+	<KeyBindings>
+		<KeyBinding guid="guidSolutionBrowserCmdSet"
+					id="cmdidOpenSolutionBrowser"
+					editor="guidVSStd97"
+					key1="P"
+					mod1="CONTROL ALT SHIFT" />
+	</KeyBindings>
+
+	<Symbols>
+		<GuidSymbol name="guidSolutionBrowserPackage" value="{5B492C42-2C3C-441F-BDCB-AD84A7806F4B}" />
+		<GuidSymbol name="guidSolutionBrowserCmdSet" value="{B9C1C129-4C03-42AE-AE10-5E3B1CF68761}">
+			<IDSymbol name="SolutionBrowserToolbarGroup" value="0x1021" />
+			<IDSymbol name="SolutionBrowserToolbar" value="0x1100" />
+			<IDSymbol name="cmdidOpenSolutionBrowser" value="0x0100" />
+		</GuidSymbol>
+		<GuidSymbol name="guidSolutionBrowserImages" value="{F93E1A19-BD28-4DA2-83EC-8E13A3A5BBE2}">
+			<IDSymbol name="bmpSolutionBrowser" value="1" />
+		</GuidSymbol>
+	</Symbols>
 </CommandTable>

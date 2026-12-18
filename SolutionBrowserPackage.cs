@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel.Design;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,6 +23,7 @@ namespace SolutionBrowser
 
         protected override async Task InitializeAsync(CancellationToken cancellationToken, IProgress<ServiceProgressData> progress)
         {
+            // Keep package initialization minimal: register the command only.
             await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
 
             var commandService = await GetServiceAsync(typeof(IMenuCommandService)) as OleMenuCommandService;
@@ -30,24 +32,136 @@ namespace SolutionBrowser
                 var commandId = new CommandID(CommandSet, OpenSolutionBrowserCommandId);
                 commandService.AddCommand(new MenuCommand(ShowSolutionBrowser, commandId));
             }
+        }
 
-            if (SettingsStore.Load().ShowOnStartup)
+        protected override async Task OnAfterPackageLoadedAsync(CancellationToken cancellationToken)
+        {
+            // This callback runs on a background thread and is intended for side effects
+            // that should happen after package initialization, not inside InitializeAsync.
+            if (!SettingsStore.Load().ShowOnStartup)
             {
-                ShowSolutionBrowserWindow();
+                return;
+            }
+
+            try
+            {
+                // Do not create or activate a tool window while the IDE shell is still starting.
+                if (!await WaitForShellInitializationAsync(cancellationToken))
+                {
+                    return;
+                }
+
+                await ShowSolutionBrowserWindowAsync(cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // Visual Studio is shutting down.
+            }
+            catch (Exception ex)
+            {
+                await JoinableTaskFactory.SwitchToMainThreadAsync(CancellationToken.None);
+                ActivityLog.LogError("Solution Browser", ex.ToString());
             }
         }
 
-        private void ShowSolutionBrowser(object? sender, EventArgs e)
+        public override IVsAsyncToolWindowFactory GetAsyncToolWindowFactory(Guid toolWindowType)
         {
-            ThreadHelper.ThrowIfNotOnUIThread();
-            ShowSolutionBrowserWindow();
+            if (toolWindowType == typeof(SolutionBrowserToolWindow).GUID)
+            {
+                return this;
+            }
+
+            return base.GetAsyncToolWindowFactory(toolWindowType);
         }
 
-        private void ShowSolutionBrowserWindow()
+        protected override string GetToolWindowTitle(Type toolWindowType, int id)
+        {
+            if (toolWindowType == typeof(SolutionBrowserToolWindow))
+            {
+                return "Solution Browser";
+            }
+
+            return base.GetToolWindowTitle(toolWindowType, id);
+        }
+
+        protected override Task<object> InitializeToolWindowAsync(Type toolWindowType, int id, CancellationToken cancellationToken)
+        {
+            // The tool window currently has no expensive state to prepare. Returning a
+            // state object enables Visual Studio's asynchronous tool-window construction path.
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult<object>("Solution Browser");
+        }
+
+        private void ShowSolutionBrowser(object sender, EventArgs e)
         {
             ThreadHelper.ThrowIfNotOnUIThread();
 
-            var window = FindToolWindow(typeof(SolutionBrowserToolWindow), 0, true);
+            JoinableTaskFactory.RunAsync(async delegate
+            {
+                await ShowSolutionBrowserWindowAsync(DisposalToken);
+            }).FileAndForget("vs/SolutionBrowser/ShowToolWindow");
+        }
+
+        private async Task<bool> WaitForShellInitializationAsync(CancellationToken cancellationToken)
+        {
+            await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
+
+            if (VsShellUtilities.ShellIsInitialized)
+            {
+                return true;
+            }
+
+            var shell = await GetServiceAsync(typeof(SVsShell)) as IVsShell;
+            if (shell == null)
+            {
+                return false;
+            }
+
+            var initialized = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            // VSSPROPID_Zombie is true during shell startup and becomes false once the
+            // main Visual Studio window and its services are ready.
+            using (shell.WhenPropertyChanged((int)__VSSPROPID.VSSPROPID_Zombie, value =>
+            {
+                if (value is bool isZombie && !isZombie)
+                {
+                    initialized.TrySetResult(true);
+                }
+            }))
+            {
+                // Check again after subscribing to avoid missing the transition.
+                if (VsShellUtilities.ShellIsInitialized)
+                {
+                    return true;
+                }
+
+                using (cancellationToken.Register(() => initialized.TrySetCanceled()))
+                {
+                    var timeout = Task.Delay(TimeSpan.FromSeconds(45), cancellationToken);
+                    var completed = await Task.WhenAny(initialized.Task, timeout);
+                    if (completed != initialized.Task)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        return false;
+                    }
+
+                    await initialized.Task;
+                    return true;
+                }
+            }
+        }
+
+        private async Task ShowSolutionBrowserWindowAsync(CancellationToken cancellationToken)
+        {
+            await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
+
+            var window = await ShowToolWindowAsync(
+                typeof(SolutionBrowserToolWindow),
+                0,
+                true,
+                cancellationToken);
+
+            await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
             if (window?.Frame is not IVsWindowFrame frame)
             {
                 throw new InvalidOperationException("The Solution Browser tool window could not be created.");

@@ -10,9 +10,8 @@ namespace SolutionBrowser.Models
         [XmlArrayItem("Root")]
         public List<string> Roots { get; set; } = new List<string>();
 
-        // Default true so existing settings files gain the new startup behaviour
-        // without requiring users to delete or migrate their configuration.
+        // Startup display is opt-in. A fresh installation must never take over the IDE startup experience.
         [XmlElement("ShowOnStartup")]
-        public bool ShowOnStartup { get; set; } = true;
+        public bool ShowOnStartup { get; set; } = false;
     }
 }
