@@ -1,29 +1,24 @@
-# Solution Browser v0.1.13 (Visual Studio 2026 VSIX)
+# Solution Browser v0.1.16 (Visual Studio 2026 VSIX)
 
 A dockable Visual Studio tool window that indexes one or more configured source roots and lists discovered `.sln` and `.slnx` files.
 
-## v0.1.13 startup and responsiveness changes
+## v0.1.16 interaction changes
 
-- `Show on startup` is now **off by default**. A fresh installation will not take over the user's Visual Studio startup experience.
-- Package initialization now only registers the command. Automatic opening is moved to `OnAfterPackageLoadedAsync`.
-- Automatic opening waits for the Visual Studio shell to leave its startup/zombie state (`VSSPROPID_Zombie == false`), with a 45-second safety timeout. If the shell does not become ready, the extension skips auto-opening rather than risking a startup hang.
-- Tool-window creation uses `AsyncPackage`'s asynchronous tool-window factory.
-- Initial directory scanning is scheduled at `DispatcherPriority.ApplicationIdle`, allowing the tool window to render first; the recursive scan itself runs on a worker thread.
-- Added the global `Ctrl+Alt+P` shortcut to open Solution Browser. The shortcut can be changed under Tools > Options > Environment > Keyboard.
-- Enabling `Show on startup` displays a reminder that **Tools > Options > Environment > General > On startup, open** should be set to **Empty environment** for the intended startup-selector experience. The extension does not silently change Visual Studio's global preference.
+- Single left-click selects a solution; it does not open it.
+- The **Open** button opens the selected solution in the current Visual Studio instance and then hides Solution Browser.
+- Double left-click opens the solution in the current instance and hides Solution Browser.
+- Middle-click opens the solution in a new Visual Studio instance and leaves Solution Browser open.
+- The **Open in New Window** button and context-menu equivalent also leave Solution Browser open.
+- `Enter` opens in the current instance; `Ctrl+Enter` opens a new instance.
+- The Open buttons are disabled until a solution is selected.
+- Hiding after a current-instance open preserves the tool window and its docking position; `Ctrl+Alt+Shift+P` can reopen it.
 
 ## Startup behaviour
 
-For a clean startup selector experience:
-
-1. In Visual Studio, open **Tools > Options > Environment > General**.
-2. Set **On startup, open** to **Empty environment**.
-3. Open Solution Browser and enable **Show on startup**.
-4. Restart Visual Studio.
-
-The extension waits until the Visual Studio shell reports that its main window and services are initialized before showing the tool window. If startup initialization does not complete within 45 seconds, automatic opening is skipped for that session.
-
-The built-in Start Window is not replaced.
+- Show on startup is opt-in for new installations.
+- When enabled, the package waits for the Visual Studio shell to finish initializing before showing the tool window.
+- For a clean startup selector experience, set **Tools > Options > Environment > General > On startup, open** to **Empty environment**. The extension does not silently change this Visual Studio setting.
+- The built-in Start Window is not replaced.
 
 ## Features
 
@@ -31,12 +26,9 @@ The built-in Start Window is not replaced.
 - Recursively discover `.sln` and `.slnx` files under each root.
 - Group results by source root and relative folder.
 - Search across solution names and full paths.
-- Single-click a result to open it in the current Visual Studio instance.
-- Ctrl-click or middle-click a result to launch it in a new Visual Studio instance.
-- Select a result and press `Enter` to open in the current instance, or `Ctrl+Enter` for a new instance.
+- Middle-click or use Ctrl+Enter to launch a solution in a new Visual Studio instance.
 - Right-click a result for open/copy-path actions.
 - Rescan on demand.
-- Optional automatic opening after Visual Studio has completed startup.
 
 The scanner skips `.git`, `.vs`, `.idea`, `bin`, `obj`, and `node_modules` directories. It does not follow directory junctions/symbolic links, to avoid loops and searches escaping the configured root.
 
@@ -49,6 +41,6 @@ The scanner skips `.git`, `.vs`, `.idea`, `bin`, `obj`, and `node_modules` direc
 5. Press **F5** to deploy the extension to the Visual Studio Experimental Instance and test it there.
 6. For normal use, locate the generated `SolutionBrowser.vsix` in the build output and install it.
 
-Open the tool window from **View > Other Windows > Solution Browser**, or press **Ctrl+Alt+P**.
+Open the tool window from **View > Other Windows > Solution Browser**, or press **Ctrl+Alt+Shift+P**.
 
 Configured roots and the startup preference are stored in `%LOCALAPPDATA%\SolutionBrowser\settings.xml`.

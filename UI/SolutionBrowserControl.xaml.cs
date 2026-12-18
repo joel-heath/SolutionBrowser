@@ -28,6 +28,9 @@ namespace SolutionBrowser.UI
 
         public ObservableCollection<string> RootPaths { get; } = new ObservableCollection<string>();
 
+        /// <summary>Raised after a solution has successfully opened in this Visual Studio instance.</summary>
+        public event EventHandler? CloseRequested;
+
         public SolutionBrowserControl()
         {
             InitializeComponent();
@@ -318,18 +321,26 @@ namespace SolutionBrowser.UI
             }
         }
 
-        private void SolutionsList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        private void SolutionsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            var hasSelection = SolutionsList.SelectedItem is SolutionEntry;
+            OpenCurrentButton.IsEnabled = hasSelection;
+            OpenNewButton.IsEnabled = hasSelection;
+        }
+
+        private void SolutionItem_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
             ThreadHelper.ThrowIfNotOnUIThread();
 
-            var item = ItemsControl.ContainerFromElement(SolutionsList, e.OriginalSource as DependencyObject) as ListViewItem;
-            if (item?.DataContext is SolutionEntry entry)
+            if (e.ChangedButton != MouseButton.Left || !(sender is ListViewItem item) ||
+                !(item.DataContext is SolutionEntry entry))
             {
-                SolutionsList.SelectedItem = entry;
-                var openInNewWindow = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
-                OpenSolution(entry, openInNewWindow);
-                e.Handled = true;
+                return;
             }
+
+            SolutionsList.SelectedItem = entry;
+            OpenSolution(entry, false);
+            e.Handled = true;
         }
 
         private void SolutionsList_KeyDown(object sender, KeyEventArgs e)
@@ -386,7 +397,7 @@ namespace SolutionBrowser.UI
             }
         }
 
-        private static void OpenSolution(SolutionEntry entry, bool inNewWindow)
+        private void OpenSolution(SolutionEntry entry, bool inNewWindow)
         {
             ThreadHelper.ThrowIfNotOnUIThread();
 
@@ -401,18 +412,22 @@ namespace SolutionBrowser.UI
 
                 if (inNewWindow)
                 {
+                    // Keep this browser open so the user can launch additional instances.
                     OpenInNewVisualStudioInstance(entry.FullPath);
+                    return;
                 }
-                else
-                {
-                    var dte = Package.GetGlobalService(typeof(DTE)) as DTE;
-                    if (dte == null)
-                    {
-                        throw new InvalidOperationException("Visual Studio's automation service is unavailable.");
-                    }
 
-                    dte.Solution.Open(entry.FullPath);
+                var dte = Package.GetGlobalService(typeof(DTE)) as DTE;
+                if (dte == null)
+                {
+                    throw new InvalidOperationException("Visual Studio's automation service is unavailable.");
                 }
+
+                dte.Solution.Open(entry.FullPath);
+
+                // Hide only after DTE has successfully opened the solution in this instance.
+                // The tool window remains registered, so the keyboard shortcut can reopen it.
+                CloseRequested?.Invoke(this, EventArgs.Empty);
             }
             catch (Exception ex)
             {

@@ -18,7 +18,9 @@
         <Style TargetType="{x:Type ListView}"
                BasedOn="{StaticResource {x:Static shell:VsResourceKeys.ThemedDialogListViewStyleKey}}" />
         <Style TargetType="{x:Type ListViewItem}"
-               BasedOn="{StaticResource {x:Static shell:VsResourceKeys.ThemedDialogListViewItemStyleKey}}" />
+               BasedOn="{StaticResource {x:Static shell:VsResourceKeys.ThemedDialogListViewItemStyleKey}}">
+            <EventSetter Event="MouseDoubleClick" Handler="SolutionItem_MouseDoubleClick" />
+        </Style>
         <Style TargetType="{x:Type ContextMenu}"
                BasedOn="{StaticResource {x:Static shell:VsResourceKeys.ContextMenuStyleKey}}" />
     </UserControl.Resources>
@@ -148,7 +150,7 @@
                           SelectionMode="Single"
                           PreviewMouseDown="SolutionsList_PreviewMouseDown"
                           PreviewMouseRightButtonDown="SolutionsList_PreviewMouseRightButtonDown"
-                          PreviewMouseLeftButtonUp="SolutionsList_PreviewMouseLeftButtonUp"
+                          SelectionChanged="SolutionsList_SelectionChanged"
                           KeyDown="SolutionsList_KeyDown">
                     <ListView.GroupStyle>
                         <GroupStyle>
@@ -212,11 +214,15 @@
                        Opacity="0.75"
                        Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button Content="Open"
+                <Button x:Name="OpenCurrentButton"
+                        Content="Open"
+                        IsEnabled="False"
                         Padding="11,4"
                         Margin="0,0,5,0"
                         Click="OpenCurrentButton_Click" />
-                <Button Content="Open in New Window"
+                <Button x:Name="OpenNewButton"
+                        Content="Open in New Window"
+                        IsEnabled="False"
                         Padding="11,4"
                         Click="OpenNewButton_Click" />
             </StackPanel>
