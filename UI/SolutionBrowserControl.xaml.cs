@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
@@ -25,8 +26,10 @@ namespace SolutionBrowser.UI
         private readonly ObservableCollection<SolutionEntry> _solutions = new ObservableCollection<SolutionEntry>();
         private readonly ICollectionView _solutionsView;
         private CancellationTokenSource? _scanCancellation;
+        private SolutionEntry? _selectedSolution;
 
         public ObservableCollection<string> RootPaths { get; } = new ObservableCollection<string>();
+        public ObservableCollection<SolutionTreeNode> FolderRoots { get; } = new ObservableCollection<SolutionTreeNode>();
 
         /// <summary>Raised after a solution has successfully opened in this Visual Studio instance.</summary>
         public event EventHandler? CloseRequested;
@@ -50,10 +53,15 @@ namespace SolutionBrowser.UI
             }
 
             ShowOnStartupCheckBox.IsChecked = settings.ShowOnStartup;
+            OrganiseIntoFoldersCheckBox.IsChecked = settings.OrganiseIntoFolders;
 
             Loaded += Control_Loaded;
             Unloaded += Control_Unloaded;
-            UpdateEmptyState();
+            IsVisibleChanged += Control_IsVisibleChanged;
+
+            UpdatePlaceholderVisibility();
+            ApplyDisplayMode();
+            UpdateEmptyState(0, string.Empty);
         }
 
         private void Control_Loaded(object sender, RoutedEventArgs e)
@@ -79,23 +87,58 @@ namespace SolutionBrowser.UI
             _scanCancellation?.Cancel();
         }
 
+        private void Control_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (!(e.NewValue is bool isVisible) || !isVisible)
+            {
+                return;
+            }
+
+            // A hidden tool window keeps its WPF control alive. Reset transient picker
+            // state when it is shown again, so each invocation starts with a fresh search.
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+            {
+                if (!IsVisible)
+                {
+                    return;
+                }
+
+                SearchBox.Clear();
+                ClearCurrentSelection();
+                UpdatePlaceholderVisibility();
+                ApplySearchFilter(false);
+            }));
+        }
+
         private void ShowOnStartupCheckBox_Changed(object sender, RoutedEventArgs e)
         {
-            if (IsLoaded)
+            if (!IsLoaded)
             {
-                SaveSettings();
-
-                if (ShowOnStartupCheckBox.IsChecked == true)
-                {
-                    MessageBox.Show(
-                        "Solution Browser will open automatically after Visual Studio has finished starting. " +
-                        "For the cleanest startup experience, set Tools > Options > Environment > General > " +
-                        "On startup, open to Empty environment. Solution Browser does not change this Visual Studio setting automatically.",
-                        "Solution Browser startup",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Information);
-                }
+                return;
             }
+
+            SaveSettings();
+            if (ShowOnStartupCheckBox.IsChecked == true)
+            {
+                MessageBox.Show(
+                    "Solution Browser will open automatically after Visual Studio has finished starting. " +
+                    "For the cleanest startup experience, set Tools > Options > Environment > General > " +
+                    "On startup, open to Empty environment. Solution Browser does not change this Visual Studio setting automatically.",
+                    "Solution Browser startup",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+        }
+
+        private void OrganiseIntoFoldersCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (!IsLoaded)
+            {
+                return;
+            }
+
+            SaveSettings();
+            ApplyDisplayMode();
         }
 
         private void ScanButton_Click(object sender, RoutedEventArgs e)
@@ -154,6 +197,17 @@ namespace SolutionBrowser.UI
                     StartScan();
                 }
             }
+        }
+
+        private void RootPathTextBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            UpdatePlaceholderVisibility();
+        }
+
+        private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            UpdatePlaceholderVisibility();
+            ApplySearchFilter(true);
         }
 
         private void AddRoot(string? path)
@@ -227,9 +281,7 @@ namespace SolutionBrowser.UI
                     _solutions.Add(result);
                 }
 
-                ApplySearchFilter();
-                StatusText.Text = results.Count + (results.Count == 1 ? " solution found" : " solutions found");
-                UpdateEmptyState();
+                ApplySearchFilter(true);
             }
             catch (OperationCanceledException)
             {
@@ -252,12 +304,7 @@ namespace SolutionBrowser.UI
             }
         }
 
-        private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
-        {
-            ApplySearchFilter();
-        }
-
-        private void ApplySearchFilter()
+        private void ApplySearchFilter(bool clearSelection)
         {
             var query = SearchBox.Text?.Trim() ?? string.Empty;
             _solutionsView.Filter = item =>
@@ -270,20 +317,165 @@ namespace SolutionBrowser.UI
                 return query.Length == 0 || entry.SearchText.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
             };
             _solutionsView.Refresh();
-            UpdateEmptyState();
+
+            if (clearSelection)
+            {
+                ClearCurrentSelection();
+            }
+
+            var matching = _solutions
+                .Where(entry => query.Length == 0 || entry.SearchText.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                .ToList();
+            RebuildFolderTree(matching, query.Length > 0);
+
+            if (query.Length == 0)
+            {
+                StatusText.Text = _solutions.Count + (_solutions.Count == 1 ? " solution found" : " solutions found");
+            }
+            else
+            {
+                StatusText.Text = matching.Count + " of " + _solutions.Count + " solutions match";
+            }
+
+            UpdateEmptyState(matching.Count, query);
         }
 
-        private void UpdateEmptyState()
+        private void RebuildFolderTree(IReadOnlyCollection<SolutionEntry> entries, bool expandMatches)
         {
-            var visibleCount = _solutionsView.Cast<object>().Count();
+            FolderRoots.Clear();
+            var roots = new Dictionary<string, SolutionTreeNode>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var entry in entries)
+            {
+                if (!roots.TryGetValue(entry.RootPath, out var rootNode))
+                {
+                    var rootName = Path.GetFileName(entry.RootPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                    if (string.IsNullOrWhiteSpace(rootName))
+                    {
+                        rootName = entry.RootPath;
+                    }
+
+                    rootNode = new SolutionTreeNode(rootName, entry.RootPath) { IsExpanded = true };
+                    roots.Add(entry.RootPath, rootNode);
+                }
+
+                var current = rootNode;
+                var relativeDirectory = entry.RelativeDirectory;
+                if (!string.IsNullOrWhiteSpace(relativeDirectory) && relativeDirectory != "(root)")
+                {
+                    var segments = relativeDirectory.Split(
+                        new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar, '/', '\\' },
+                        StringSplitOptions.RemoveEmptyEntries);
+
+                    foreach (var segment in segments)
+                    {
+                        var next = current.Children.FirstOrDefault(node =>
+                            !node.IsSolution && node.Name.Equals(segment, StringComparison.OrdinalIgnoreCase));
+                        if (next == null)
+                        {
+                            var path = Path.Combine(current.FullPath, segment);
+                            next = new SolutionTreeNode(segment, path);
+                            current.Children.Add(next);
+                        }
+
+                        current = next;
+                    }
+                }
+
+                var displayName = GetSolutionDisplayName(entry, entries);
+                current.Children.Add(new SolutionTreeNode(displayName, entry.FullPath, entry));
+            }
+
+            foreach (var root in roots.Values.OrderBy(node => node.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                var normalized = new List<SolutionTreeNode>();
+                foreach (var child in root.Children)
+                {
+                    normalized.Add(child.IsSolution ? child : NormalizeFolderNode(child, expandMatches));
+                }
+
+                var sorted = normalized
+                    .OrderBy(node => node.IsSolution ? 1 : 0)
+                    .ThenBy(node => node.Name, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                root.ReplaceChildren(sorted);
+                root.IsExpanded = true;
+                FolderRoots.Add(root);
+            }
+        }
+
+        private static string GetSolutionDisplayName(SolutionEntry entry, IReadOnlyCollection<SolutionEntry> entries)
+        {
+            var baseName = Path.GetFileNameWithoutExtension(entry.FileName);
+            var duplicateBaseName = entries.Count(other =>
+                other.RootPath.Equals(entry.RootPath, StringComparison.OrdinalIgnoreCase) &&
+                other.RelativeDirectory.Equals(entry.RelativeDirectory, StringComparison.OrdinalIgnoreCase) &&
+                Path.GetFileNameWithoutExtension(other.FileName).Equals(baseName, StringComparison.OrdinalIgnoreCase)) > 1;
+
+            return duplicateBaseName ? entry.FileName : baseName;
+        }
+
+        private static SolutionTreeNode NormalizeFolderNode(SolutionTreeNode folder, bool expandMatches)
+        {
+            var normalizedChildren = new List<SolutionTreeNode>();
+            foreach (var child in folder.Children)
+            {
+                normalizedChildren.Add(child.IsSolution ? child : NormalizeFolderNode(child, expandMatches));
+            }
+            folder.ReplaceChildren(normalizedChildren
+                .OrderBy(node => node.IsSolution ? 1 : 0)
+                .ThenBy(node => node.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList());
+
+            // A directory containing only its matching solution file is redundant:
+            // show the solution at the parent level, not as a file nested in its own folder.
+            if (folder.Children.Count == 1 && folder.Children[0].IsSolution)
+            {
+                var solutionName = Path.GetFileNameWithoutExtension(folder.Children[0].Solution!.FileName);
+                if (folder.Name.Equals(solutionName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return folder.Children[0];
+                }
+            }
+
+            // Compact folder chains (VS Code-style): if a folder contains only one
+            // child folder, combine their names until a branch or solution is reached.
+            while (folder.Children.Count == 1 && !folder.Children[0].IsSolution)
+            {
+                var onlyChild = folder.Children[0];
+                folder.Name = folder.Name + "\\" + onlyChild.Name;
+                folder.FullPath = onlyChild.FullPath;
+                folder.ReplaceChildren(onlyChild.Children.ToList());
+            }
+
+            folder.IsExpanded = expandMatches;
+            return folder;
+        }
+
+        private void ApplyDisplayMode()
+        {
+            var folderMode = OrganiseIntoFoldersCheckBox.IsChecked == true;
+            FolderTree.Visibility = folderMode ? Visibility.Visible : Visibility.Collapsed;
+            SolutionsList.Visibility = folderMode ? Visibility.Collapsed : Visibility.Visible;
+            ClearCurrentSelection();
+            ApplySearchFilter(false);
+        }
+
+        private void UpdateEmptyState(int visibleCount, string query)
+        {
             if (RootPaths.Count == 0)
             {
                 EmptyStateText.Text = "Add a source root folder to start indexing solutions.";
                 EmptyStateText.Visibility = Visibility.Visible;
             }
+            else if (_solutions.Count == 0)
+            {
+                EmptyStateText.Text = "No .sln or .slnx files were found. Check the configured roots and rescan.";
+                EmptyStateText.Visibility = Visibility.Visible;
+            }
             else if (visibleCount == 0)
             {
-                EmptyStateText.Text = string.IsNullOrWhiteSpace(SearchBox.Text)
+                EmptyStateText.Text = string.IsNullOrWhiteSpace(query)
                     ? "No .sln or .slnx files were found. Check the configured roots and rescan."
                     : "No solutions match your search.";
                 EmptyStateText.Visibility = Visibility.Visible;
@@ -292,6 +484,40 @@ namespace SolutionBrowser.UI
             {
                 EmptyStateText.Visibility = Visibility.Collapsed;
             }
+        }
+
+        private void UpdatePlaceholderVisibility()
+        {
+            if (RootPathHint != null && RootPathTextBox != null)
+            {
+                RootPathHint.Visibility = string.IsNullOrEmpty(RootPathTextBox.Text)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            }
+
+            if (SearchHint != null && SearchBox != null)
+            {
+                SearchHint.Visibility = string.IsNullOrEmpty(SearchBox.Text)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            }
+        }
+
+        private void ClearCurrentSelection()
+        {
+            _selectedSolution = null;
+            if (SolutionsList != null)
+            {
+                SolutionsList.SelectedItem = null;
+            }
+            UpdateActionButtons();
+        }
+
+        private void UpdateActionButtons()
+        {
+            var hasSelection = _selectedSolution != null;
+            OpenCurrentButton.IsEnabled = hasSelection;
+            OpenNewButton.IsEnabled = hasSelection;
         }
 
         private void SolutionsList_PreviewMouseDown(object sender, MouseButtonEventArgs e)
@@ -323,9 +549,8 @@ namespace SolutionBrowser.UI
 
         private void SolutionsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            var hasSelection = SolutionsList.SelectedItem is SolutionEntry;
-            OpenCurrentButton.IsEnabled = hasSelection;
-            OpenNewButton.IsEnabled = hasSelection;
+            _selectedSolution = SolutionsList.SelectedItem as SolutionEntry;
+            UpdateActionButtons();
         }
 
         private void SolutionItem_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -347,10 +572,59 @@ namespace SolutionBrowser.UI
         {
             ThreadHelper.ThrowIfNotOnUIThread();
 
-            if (e.Key == Key.Enter && SolutionsList.SelectedItem is SolutionEntry entry)
+            if (e.Key == Key.Enter && _selectedSolution != null)
             {
                 var openInNewWindow = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
-                OpenSolution(entry, openInNewWindow);
+                OpenSolution(_selectedSolution, openInNewWindow);
+                e.Handled = true;
+            }
+        }
+
+        private void FolderTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+        {
+            _selectedSolution = (e.NewValue as SolutionTreeNode)?.Solution;
+            UpdateActionButtons();
+        }
+
+        private void FolderTree_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            var item = ItemsControl.ContainerFromElement(FolderTree, e.OriginalSource as DependencyObject) as TreeViewItem;
+            if (item?.DataContext is SolutionTreeNode node && node.Solution != null && e.ChangedButton == MouseButton.Middle)
+            {
+                item.IsSelected = true;
+                OpenSolution(node.Solution, true);
+                e.Handled = true;
+            }
+        }
+
+        private void FolderTree_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            var item = ItemsControl.ContainerFromElement(FolderTree, e.OriginalSource as DependencyObject) as TreeViewItem;
+            if (item != null)
+            {
+                item.IsSelected = true;
+            }
+        }
+
+        private void FolderTreeItem_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (e.ChangedButton == MouseButton.Left && sender is TreeViewItem item &&
+                item.DataContext is SolutionTreeNode node && node.Solution != null)
+            {
+                OpenSolution(node.Solution, false);
+                e.Handled = true;
+            }
+        }
+
+        private void FolderTree_KeyDown(object sender, KeyEventArgs e)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (e.Key == Key.Enter && _selectedSolution != null)
+            {
+                var openInNewWindow = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
+                OpenSolution(_selectedSolution, openInNewWindow);
                 e.Handled = true;
             }
         }
@@ -381,19 +655,18 @@ namespace SolutionBrowser.UI
 
         private void CopyPathMenuItem_Click(object sender, RoutedEventArgs e)
         {
-            if (SolutionsList.SelectedItem is SolutionEntry entry)
+            if (_selectedSolution != null)
             {
-                Clipboard.SetText(entry.FullPath);
+                Clipboard.SetText(_selectedSolution.FullPath);
             }
         }
 
         private void OpenSelected(bool inNewWindow)
         {
             ThreadHelper.ThrowIfNotOnUIThread();
-
-            if (SolutionsList.SelectedItem is SolutionEntry entry)
+            if (_selectedSolution != null)
             {
-                OpenSolution(entry, inNewWindow);
+                OpenSolution(_selectedSolution, inNewWindow);
             }
         }
 
@@ -426,7 +699,6 @@ namespace SolutionBrowser.UI
                 dte.Solution.Open(entry.FullPath);
 
                 // Hide only after DTE has successfully opened the solution in this instance.
-                // The tool window remains registered, so the keyboard shortcut can reopen it.
                 CloseRequested?.Invoke(this, EventArgs.Empty);
             }
             catch (Exception ex)
@@ -475,9 +747,9 @@ namespace SolutionBrowser.UI
             SettingsStore.Save(new BrowserSettings
             {
                 Roots = RootPaths.ToList(),
-                ShowOnStartup = ShowOnStartupCheckBox.IsChecked == true
+                ShowOnStartup = ShowOnStartupCheckBox.IsChecked == true,
+                OrganiseIntoFolders = OrganiseIntoFoldersCheckBox.IsChecked == true
             });
         }
-
     }
 }

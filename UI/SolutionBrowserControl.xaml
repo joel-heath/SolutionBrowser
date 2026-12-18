@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:shell="clr-namespace:Microsoft.VisualStudio.Shell;assembly=Microsoft.VisualStudio.Shell.15.0"
              xmlns:platformUi="clr-namespace:Microsoft.VisualStudio.PlatformUI;assembly=Microsoft.VisualStudio.Shell.15.0"
+             xmlns:models="clr-namespace:SolutionBrowser.Models"
              MinWidth="300" MinHeight="240">
     <UserControl.Resources>
         <!-- Use Visual Studio's own control styles so inputs, lists, buttons, and menus
@@ -23,6 +24,28 @@
         </Style>
         <Style TargetType="{x:Type ContextMenu}"
                BasedOn="{StaticResource {x:Static shell:VsResourceKeys.ContextMenuStyleKey}}" />
+        <Style x:Key="FolderTreeItemStyle" TargetType="{x:Type TreeViewItem}">
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+            <Setter Property="Foreground" Value="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+            <EventSetter Event="MouseDoubleClick" Handler="FolderTreeItem_MouseDoubleClick" />
+        </Style>
+        <HierarchicalDataTemplate DataType="{x:Type models:SolutionTreeNode}"
+                                  ItemsSource="{Binding Children}"
+                                  ItemContainerStyle="{StaticResource FolderTreeItemStyle}">
+            <StackPanel Orientation="Horizontal" Margin="1,2">
+                <TextBlock Text="{Binding Glyph}"
+                           FontFamily="Segoe MDL2 Assets"
+                           FontSize="14"
+                           Margin="0,0,7,0"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                <TextBlock Text="{Binding Name}"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding ToolTipText}"
+                           Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+            </StackPanel>
+        </HierarchicalDataTemplate>
     </UserControl.Resources>
 
     <Grid Background="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowBackgroundBrushKey}}">
@@ -47,6 +70,14 @@
                            Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
             </StackPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <CheckBox x:Name="OrganiseIntoFoldersCheckBox"
+                          Content="Organise into folders"
+                          IsChecked="True"
+                          VerticalAlignment="Center"
+                          Margin="0,0,12,0"
+                          ToolTip="Show solutions in their folder hierarchy instead of a flat searchable list."
+                          Checked="OrganiseIntoFoldersCheckBox_Changed"
+                          Unchecked="OrganiseIntoFoldersCheckBox_Changed" />
                 <CheckBox x:Name="ShowOnStartupCheckBox"
                           Content="Show on startup"
                           IsChecked="False"
@@ -68,11 +99,19 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBox x:Name="RootPathTextBox"
-                     Grid.Column="0"
-                     Height="27"
-                     VerticalContentAlignment="Center"
-                     ToolTip="Enter a source root folder" />
+            <Grid Grid.Column="0">
+                <TextBox x:Name="RootPathTextBox"
+                         Height="27"
+                         VerticalContentAlignment="Center"
+                         TextChanged="RootPathTextBox_TextChanged" />
+                <TextBlock x:Name="RootPathHint"
+                           Text="Path to a source folder…"
+                           Margin="8,0,6,0"
+                           VerticalAlignment="Center"
+                           Opacity="0.58"
+                           IsHitTestVisible="False"
+                           Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+            </Grid>
             <Button Grid.Column="1"
                     Content="Browse..."
                     Margin="5,0,0,0"
@@ -133,15 +172,22 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <TextBox x:Name="SearchBox"
-                     Grid.Row="0"
-                     TextChanged="SearchBox_TextChanged"
-                     Height="30"
-                     Margin="0,0,0,7"
-                     Padding="7,3"
-                     VerticalContentAlignment="Center"
-                     FontSize="13"
-                     ToolTip="Search solution names and paths" />
+            <Grid Grid.Row="0" Margin="0,0,0,7">
+                <TextBox x:Name="SearchBox"
+                         Height="30"
+                         Padding="7,3"
+                         VerticalContentAlignment="Center"
+                         FontSize="13"
+                         TextChanged="SearchBox_TextChanged" />
+                <TextBlock x:Name="SearchHint"
+                           Text="Search solutions…"
+                           Margin="8,0,6,0"
+                           VerticalAlignment="Center"
+                           Opacity="0.58"
+                           IsHitTestVisible="False"
+                           Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+            </Grid>
+
             <Grid Grid.Row="1">
                 <ListView x:Name="SolutionsList"
                           BorderThickness="0"
@@ -192,6 +238,27 @@
                         </ContextMenu>
                     </ListView.ContextMenu>
                 </ListView>
+
+                <TreeView x:Name="FolderTree"
+                          Visibility="Collapsed"
+                          ItemsSource="{Binding FolderRoots}"
+                          BorderThickness="0"
+                          Background="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowBackgroundBrushKey}}"
+                          Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}"
+                          ItemContainerStyle="{StaticResource FolderTreeItemStyle}"
+                          SelectedItemChanged="FolderTree_SelectedItemChanged"
+                          PreviewMouseDown="FolderTree_PreviewMouseDown"
+                          PreviewMouseRightButtonDown="FolderTree_PreviewMouseRightButtonDown"
+                          KeyDown="FolderTree_KeyDown">
+                    <TreeView.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Open in Current Window" Click="OpenCurrentMenuItem_Click" />
+                            <MenuItem Header="Open in New Window" Click="OpenNewMenuItem_Click" />
+                            <Separator />
+                            <MenuItem Header="Copy Full Path" Click="CopyPathMenuItem_Click" />
+                        </ContextMenu>
+                    </TreeView.ContextMenu>
+                </TreeView>
 
                 <TextBlock x:Name="EmptyStateText"
                            Text="Add a source root folder to start indexing solutions."
