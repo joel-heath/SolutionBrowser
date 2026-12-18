@@ -3,9 +3,17 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:shell="clr-namespace:Microsoft.VisualStudio.Shell;assembly=Microsoft.VisualStudio.Shell.15.0"
              xmlns:platformUi="clr-namespace:Microsoft.VisualStudio.PlatformUI;assembly=Microsoft.VisualStudio.Shell.15.0"
+             xmlns:imaging="clr-namespace:Microsoft.VisualStudio.Imaging;assembly=Microsoft.VisualStudio.Imaging"
+             xmlns:catalog="clr-namespace:Microsoft.VisualStudio.Imaging;assembly=Microsoft.VisualStudio.ImageCatalog"
+             xmlns:theming="clr-namespace:Microsoft.VisualStudio.PlatformUI;assembly=Microsoft.VisualStudio.Imaging"
+             xmlns:utilities="clr-namespace:Microsoft.VisualStudio.PlatformUI;assembly=Microsoft.VisualStudio.Utilities"
              xmlns:models="clr-namespace:SolutionBrowser.Models"
-             MinWidth="300" MinHeight="240">
+             MinWidth="300" MinHeight="240"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True">
     <UserControl.Resources>
+        <utilities:BrushToColorConverter x:Key="BrushToColorConverter" />
+
         <!-- Use Visual Studio's own control styles so inputs, lists, buttons, and menus
              follow the active IDE theme instead of WPF's Windows-default appearance. -->
         <Style TargetType="{x:Type Button}"
@@ -24,31 +32,117 @@
         </Style>
         <Style TargetType="{x:Type ContextMenu}"
                BasedOn="{StaticResource {x:Static shell:VsResourceKeys.ContextMenuStyleKey}}" />
+
+        <!-- Visual Studio image-catalog chevrons replace the default WPF triangles. -->
+        <Style x:Key="FolderTreeExpanderStyle" TargetType="{x:Type ToggleButton}">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ToggleButton}">
+                        <Grid Background="Transparent">
+                            <imaging:CrispImage x:Name="CollapsedChevron"
+                                                Width="13" Height="13"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                Moniker="{x:Static catalog:KnownMonikers.ExpandRight}" />
+                            <imaging:CrispImage x:Name="ExpandedChevron"
+                                                Width="13" Height="13"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                Visibility="Collapsed"
+                                                Moniker="{x:Static catalog:KnownMonikers.ExpandDown}" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="CollapsedChevron" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="ExpandedChevron" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CollapsedChevron" Property="Opacity" Value="0.8" />
+                                <Setter TargetName="ExpandedChevron" Property="Opacity" Value="0.8" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A compact tree row with VS image-catalog folder/project images and chevrons. -->
         <Style x:Key="FolderTreeItemStyle" TargetType="{x:Type TreeViewItem}">
             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
-            <Setter Property="Foreground" Value="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <EventSetter Event="MouseDoubleClick" Handler="FolderTreeItem_MouseDoubleClick" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type TreeViewItem}">
+                        <Grid SnapsToDevicePixels="True">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="18" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ToggleButton x:Name="Expander"
+                                          Grid.Row="0" Grid.Column="0"
+                                          Style="{StaticResource FolderTreeExpanderStyle}"
+                                          IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" />
+                            <Border x:Name="HeaderBorder"
+                                    Grid.Row="0" Grid.Column="1"
+                                    Background="Transparent"
+                                    CornerRadius="3"
+                                    Padding="3,3,6,3">
+                                <ContentPresenter x:Name="PART_Header"
+                                                  ContentSource="Header"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                            </Border>
+                            <ItemsPresenter x:Name="ItemsHost"
+                                            Grid.Row="1" Grid.Column="1" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="HasItems" Value="False">
+                                <Setter TargetName="Expander" Property="Visibility" Value="Hidden" />
+                            </Trigger>
+                            <Trigger Property="IsExpanded" Value="False">
+                                <Setter TargetName="ItemsHost" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="HeaderBorder" Property="Background"
+                                        Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                                <Setter Property="Foreground"
+                                        Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
+
         <HierarchicalDataTemplate DataType="{x:Type models:SolutionTreeNode}"
                                   ItemsSource="{Binding Children}"
                                   ItemContainerStyle="{StaticResource FolderTreeItemStyle}">
             <StackPanel Orientation="Horizontal" Margin="1,2">
-                <TextBlock Text="{Binding Glyph}"
-                           FontFamily="Segoe MDL2 Assets"
-                           FontSize="14"
-                           Margin="0,0,7,0"
-                           VerticalAlignment="Center"
-                           Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                <imaging:CrispImage Width="17" Height="17"
+                                    Margin="0,0,7,0"
+                                    VerticalAlignment="Center"
+                                    Moniker="{Binding IconMoniker}" />
                 <TextBlock Text="{Binding Name}"
                            VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis"
                            ToolTip="{Binding ToolTipText}"
-                           Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type TreeViewItem}}}" />
             </StackPanel>
         </HierarchicalDataTemplate>
     </UserControl.Resources>
 
-    <Grid Background="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowBackgroundBrushKey}}">
+    <Grid Background="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowBackgroundBrushKey}}"
+          theming:ImageThemingUtilities.ImageBackgroundColor="{Binding Background, RelativeSource={RelativeSource Self}, Converter={StaticResource BrushToColorConverter}}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -214,19 +308,26 @@
                     </ListView.GroupStyle>
                     <ListView.ItemTemplate>
                         <DataTemplate>
-                            <StackPanel Margin="2,4">
-                                <TextBlock Text="{Binding FileName}"
-                                           FontSize="13"
-                                           FontWeight="SemiBold"
-                                           Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
-                                <TextBlock Text="{Binding DisplayDirectory}"
-                                           Margin="0,2,0,0"
-                                           FontSize="10"
-                                           Opacity="0.7"
-                                           TextTrimming="CharacterEllipsis"
-                                           ToolTip="{Binding FullPath}"
-                                           Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
-                            </StackPanel>
+                            <DockPanel Margin="2,4" LastChildFill="True">
+                                <imaging:CrispImage DockPanel.Dock="Left"
+                                                    Width="18" Height="18"
+                                                    Margin="1,0,8,0"
+                                                    VerticalAlignment="Center"
+                                                    Moniker="{Binding IconMoniker}" />
+                                <StackPanel>
+                                    <TextBlock Text="{Binding FileName}"
+                                               FontSize="13"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                                    <TextBlock Text="{Binding DisplayDirectory}"
+                                               Margin="0,2,0,0"
+                                               FontSize="10"
+                                               Opacity="0.7"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding FullPath}"
+                                               Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                                </StackPanel>
+                            </DockPanel>
                         </DataTemplate>
                     </ListView.ItemTemplate>
                     <ListView.ContextMenu>

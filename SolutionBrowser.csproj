@@ -14,6 +14,16 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Use Visual Studio's own DPI- and theme-aware image catalog in WPF. -->
+    <PackageReference Include="Microsoft.VisualStudio.ImageCatalog" Version="18.13.1091" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.VisualStudio.Imaging" Version="18.13.1091" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.VisualStudio.Imaging.Interop.14.0.DesignTime" Version="18.13.1091" ExcludeAssets="runtime">
+      <EmbedInteropTypes>true</EmbedInteropTypes>
+    </PackageReference>
+    <PackageReference Include="Microsoft.VisualStudio.Utilities" Version="18.13.1091" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <ItemGroup>
     <VSCTCompile Include="SolutionBrowser.vsct" />
   </ItemGroup>
 </Project>

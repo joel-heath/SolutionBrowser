@@ -44,19 +44,12 @@
   </CommandPlacements>
 
   <!-- KeyBindings is a direct child of CommandTable, not Commands.
-       Ctrl+Alt+P is already Visual Studio's Attach to Process shortcut,
-       so use a less collision-prone default. -->
+       This is the documented Visual Studio standard/global editor binding scope. -->
   <KeyBindings>
-    <!-- Global binding for IDE/tool-window focus. -->
+    <!-- Visual Studio's documented built-in editor scope; applies in the standard Text Editor. -->
     <KeyBinding guid="guidSolutionBrowserCmdSet"
                 id="cmdidOpenSolutionBrowser"
                 editor="guidVSStd97"
-                key1="P"
-                mod1="CONTROL ALT SHIFT" />
-    <!-- Explicit Text Editor scope: editor-specific bindings take precedence over Global. -->
-    <KeyBinding guid="guidSolutionBrowserCmdSet"
-                id="cmdidOpenSolutionBrowser"
-                editor="guidTextEditorFactory"
                 key1="P"
                 mod1="CONTROL ALT SHIFT" />
   </KeyBindings>
@@ -68,7 +61,6 @@
       <IDSymbol name="SolutionBrowserToolbar" value="0x1100" />
       <IDSymbol name="cmdidOpenSolutionBrowser" value="0x0100" />
     </GuidSymbol>
-    <GuidSymbol name="guidTextEditorFactory" value="{8B382828-6202-11D1-8870-0000F87579D2}" />
     <GuidSymbol name="guidSolutionBrowserImages" value="{F93E1A19-BD28-4DA2-83EC-8E13A3A5BBE2}">
       <IDSymbol name="bmpSolutionBrowser" value="1" />
     </GuidSymbol>

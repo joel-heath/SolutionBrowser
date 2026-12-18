@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using Microsoft.VisualStudio.Imaging.Interop;
+using SolutionBrowser.Services;
 
 namespace SolutionBrowser.Models
 {
@@ -23,6 +25,7 @@ namespace SolutionBrowser.Models
 
             GroupLabel = RootName + "  ·  " + RelativeDirectory;
             LastWriteTime = File.GetLastWriteTime(fullPath);
+            IconMoniker = SolutionProjectClassifier.GetIconMoniker(fullPath);
         }
 
         public string FullPath { get; }
@@ -33,6 +36,7 @@ namespace SolutionBrowser.Models
         public string RelativeDirectory { get; }
         public string GroupLabel { get; }
         public DateTime LastWriteTime { get; }
+        public ImageMoniker IconMoniker { get; }
 
         public string SearchText => FullPath + " " + FileName + " " + RelativeDirectory + " " + RootName;
 
