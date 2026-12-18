@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PackageManifest Version="2.0.0"
+                 xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011"
+                 xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
+  <Metadata>
+    <Identity Id="SolutionBrowser.9E6A854C-97D5-4A7A-97E3-09C4B5B57AC0"
+              Version="0.1.12.0"
+              Language="en-US"
+              Publisher="Local build" />
+    <DisplayName>Solution Browser</DisplayName>
+    <Description xml:space="preserve">Browse configured source roots, find .sln and .slnx files, and open them in the current or a new Visual Studio instance.</Description>
+    <Tags>solutions;solution explorer;launcher;search</Tags>
+  </Metadata>
+  <Installation ExtensionType="VSSDK">
+    <InstallationTarget Id="Microsoft.VisualStudio.Community" Version="[18.13,)" />
+    <InstallationTarget Id="Microsoft.VisualStudio.Pro" Version="[18.13,)" />
+    <InstallationTarget Id="Microsoft.VisualStudio.Enterprise" Version="[18.13,)" />
+  </Installation>
+  <Prerequisites>
+    <Prerequisite Id="Microsoft.VisualStudio.Component.CoreEditor" Version="[18.0,)" DisplayName="Visual Studio core editor" />
+  </Prerequisites>
+  <Assets>
+    <Asset Type="Microsoft.VisualStudio.VsPackage"
+           d:Source="Project"
+           d:ProjectName="%CurrentProject%"
+           Path="|%CurrentProject%;PkgdefProjectOutputGroup|" />
+  </Assets>
+</PackageManifest>
