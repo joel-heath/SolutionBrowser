@@ -51,7 +51,7 @@
     <KeyBinding guid="guidSolutionBrowserCmdSet"
                 id="cmdidOpenSolutionBrowser"
                 editor="guidVSStd97"
-                key1="F5"
+                key1="VK_F5"
                 mod1="CONTROL ALT SHIFT" />
   </KeyBindings>
 

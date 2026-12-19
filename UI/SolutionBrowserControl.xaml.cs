@@ -589,7 +589,7 @@ namespace SolutionBrowser.UI
         private void FolderTree_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
             ThreadHelper.ThrowIfNotOnUIThread();
-            var item = ItemsControl.ContainerFromElement(FolderTree, e.OriginalSource as DependencyObject) as TreeViewItem;
+            var item = ItemsControl.ContainerFromElement(null, e.OriginalSource as DependencyObject) as TreeViewItem;
             if (item?.DataContext is SolutionTreeNode node && node.Solution != null && e.ChangedButton == MouseButton.Middle)
             {
                 item.IsSelected = true;
@@ -600,7 +600,7 @@ namespace SolutionBrowser.UI
 
         private void FolderTree_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
         {
-            var item = ItemsControl.ContainerFromElement(FolderTree, e.OriginalSource as DependencyObject) as TreeViewItem;
+            var item = ItemsControl.ContainerFromElement(null, e.OriginalSource as DependencyObject) as TreeViewItem;
             if (item != null)
             {
                 item.IsSelected = true;

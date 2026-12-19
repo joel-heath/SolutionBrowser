@@ -6,6 +6,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
+using Microsoft.VisualStudio;
+using System.Windows.Threading;
 using SolutionBrowser.Services;
 
 namespace SolutionBrowser
@@ -13,7 +15,7 @@ namespace SolutionBrowser
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     [ProvideToolWindow(typeof(SolutionBrowserToolWindow))]
-    [ProvideAutoLoad(UIContextGuids80.NoSolution, PackageAutoLoadFlags.BackgroundLoad)]
+    [ProvideAutoLoad(VSConstants.UICONTEXT.ShellInitialized_string, PackageAutoLoadFlags.BackgroundLoad)]
     [Guid(PackageGuidString)]
     public sealed class SolutionBrowserPackage : AsyncPackage
     {
@@ -36,8 +38,6 @@ namespace SolutionBrowser
 
         protected override async Task OnAfterPackageLoadedAsync(CancellationToken cancellationToken)
         {
-            // This callback runs on a background thread and is intended for side effects
-            // that should happen after package initialization, not inside InitializeAsync.
             if (!SettingsStore.Load().ShowOnStartup)
             {
                 return;
@@ -45,8 +45,37 @@ namespace SolutionBrowser
 
             try
             {
-                // Do not create or activate a tool window while the IDE shell is still starting.
                 if (!await WaitForShellInitializationAsync(cancellationToken))
+                {
+                    return;
+                }
+
+                // Let Visual Studio finish processing its initial startup work,
+                // including opening any solution passed to devenv.exe.
+                await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
+
+                var solution = await GetServiceAsync(typeof(SVsSolution)) as IVsSolution;
+                if (solution == null)
+                {
+                    return;
+                }
+
+                // Never display the browser while a solution is opening,
+                // or when a solution is already open.
+                Marshal.ThrowExceptionForHR(solution.GetProperty(
+                    (int)VsSolutionPropID.IsSolutionOpening,
+                    out object isOpeningValue));
+
+                Marshal.ThrowExceptionForHR(solution.GetProperty(
+                    (int)VsSolutionPropID.IsSolutionOpen,
+                    out object isOpenValue));
+
+                var isSolutionOpening = isOpeningValue is bool opening && opening;
+                var isSolutionOpen = isOpenValue is bool open && open;
+
+                if (isSolutionOpening || isSolutionOpen)
                 {
                     return;
                 }

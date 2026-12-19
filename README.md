@@ -1,4 +1,4 @@
-# Solution Browser v0.1.19 (Visual Studio 2026 VSIX)
+# Solution Browser v0.1.21 (Visual Studio 2026 VSIX)
 
 A dockable Visual Studio tool window that indexes one or more configured source roots and lists discovered `.sln` and `.slnx` files.
 
