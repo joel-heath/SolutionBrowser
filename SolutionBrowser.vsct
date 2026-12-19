@@ -23,11 +23,12 @@
       <Button guid="guidSolutionBrowserCmdSet" id="cmdidOpenSolutionBrowser" priority="0x0100" type="Button">
         <Parent guid="guidSHLMainMenu" id="IDG_VS_WNDO_OTRWNDWS1" />
         <Icon guid="guidSolutionBrowserImages" id="bmpSolutionBrowser" />
-        <Strings>
-          <ButtonText>Solution Browser</ButtonText>
-          <ToolTipText>Search configured folders for Visual Studio solutions</ToolTipText>
-          <CommandName>Solution Browser</CommandName>
-        </Strings>
+		  <Strings>
+			  <ButtonText>Solution Browser</ButtonText>
+			  <ToolTipText>Search configured folders for Visual Studio solutions</ToolTipText>
+			  <CommandName>Solution Browser</CommandName>
+			  <LocCanonicalName>.SolutionBrowser.OpenSolutionBrowser</LocCanonicalName>
+		  </Strings>
       </Button>
     </Buttons>
 
@@ -50,7 +51,7 @@
     <KeyBinding guid="guidSolutionBrowserCmdSet"
                 id="cmdidOpenSolutionBrowser"
                 editor="guidVSStd97"
-                key1="P"
+                key1="F5"
                 mod1="CONTROL ALT SHIFT" />
   </KeyBindings>
 

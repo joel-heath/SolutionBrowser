@@ -73,6 +73,7 @@
 
         <!-- A compact tree row with VS image-catalog folder/project images and chevrons. -->
         <Style x:Key="FolderTreeItemStyle" TargetType="{x:Type TreeViewItem}">
+            <Setter Property="Foreground" Value="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -222,7 +223,7 @@
                 Margin="10,0,10,8"
                 Padding="7,5"
                 BorderThickness="1"
-                BorderBrush="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}"
+                BorderBrush="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowBorderBrushKey}}"
                 Opacity="0.9">
             <DockPanel LastChildFill="True">
                 <TextBlock DockPanel.Dock="Top"

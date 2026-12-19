@@ -1,4 +1,4 @@
-# Solution Browser v0.1.18 (Visual Studio 2026 VSIX)
+# Solution Browser v0.1.19 (Visual Studio 2026 VSIX)
 
 A dockable Visual Studio tool window that indexes one or more configured source roots and lists discovered `.sln` and `.slnx` files.
 
@@ -10,12 +10,12 @@ A dockable Visual Studio tool window that indexes one or more configured source 
 - Solutions containing mixed languages, unsupported project types, no detectable project references, or unreadable solution files use the generic `Solution` image.
 - Replaced the default WPF triangle expanders with Visual Studio image-catalog `ExpandRight` / `ExpandDown` chevrons.
 - Added direct Visual Studio 18.13.1091 references to the ImageCatalog, Imaging, and Utilities packages; their runtime assemblies are supplied by Visual Studio and are not bundled into the VSIX.
-- Removed the unverified custom-editor-factory shortcut binding. The default `Ctrl+Alt+Shift+P` remains registered in Visual Studio's documented standard/global editor scope (`guidVSStd97`). If an editor-specific shortcut takes precedence, assign the Solution Browser command explicitly in the Text Editor scope via **Tools > Options > Environment > Keyboard**.
+- Removed the unverified custom-editor-factory shortcut binding. The default `Ctrl+Alt+Shift+F5` remains registered in Visual Studio's documented standard/global editor scope (`guidVSStd97`). If an editor-specific shortcut takes precedence, assign the Solution Browser command explicitly in the Text Editor scope via **Tools > Options > Environment > Keyboard**.
 
 ## Interaction
 
-- `Ctrl+Alt+Shift+P` is registered in Visual Studio's standard/global editor binding scope.
-- Some editor-specific bindings can take precedence. If the shortcut works in tool windows but not while a document editor has focus, open **Tools > Options > Environment > Keyboard**, search for the Solution Browser command, set **Use new shortcut in** to **Text Editor**, and assign an unused shortcut. Check **Shortcut currently used by** for conflicts.
+- `Ctrl+Alt+Shift+F5` is the default global shortcut for opening Solution Browser.
+- Users can customise the shortcut through **Tools > Options > Environment > Keyboard**. Visual Studio may give a more specific editor binding priority over a global binding.
 - Single left-click selects a solution; it does not open it.
 - Double left-click opens the solution in the current instance and hides Solution Browser.
 - Middle-click opens the solution in a new Visual Studio instance and leaves Solution Browser open.
