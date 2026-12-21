@@ -237,7 +237,18 @@
                                     <TextBlock Text="{Binding FileName}"
                                                FontSize="13"
                                                FontWeight="SemiBold"
-                                               Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                                               Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="{x:Type TextBlock}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                        <Setter Property="FontStyle" Value="Italic" />
+                                                        <Setter Property="Opacity" Value="0.65" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                     <TextBlock Text="{Binding DisplayDirectory}"
                                                Margin="0,2,0,0"
                                                FontSize="10"
@@ -245,6 +256,22 @@
                                                TextTrimming="CharacterEllipsis"
                                                ToolTip="{Binding FullPath}"
                                                Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                                    <TextBlock Text="File not found · path still available to copy"
+                                               FontSize="10"
+                                               FontStyle="Italic"
+                                               Opacity="0.65"
+                                               Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="{x:Type TextBlock}">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                 </StackPanel>
                             </DockPanel>
                         </DataTemplate>
@@ -255,6 +282,8 @@
                             <MenuItem Header="Open in New Window" Click="OpenNewMenuItem_Click" />
                             <Separator />
                             <MenuItem Header="Copy Full Path" Click="CopyPathMenuItem_Click" />
+                            <Separator />
+                            <MenuItem Header="Remove from Recent" Click="RemoveFromRecentMenuItem_Click" />
                         </ContextMenu>
                     </ListView.ContextMenu>
                 </ListView>

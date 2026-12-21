@@ -181,6 +181,160 @@ namespace SolutionBrowser
             return entries;
         }
 
+        /// <summary>
+        /// Removes a solution from Visual Studio's Recent Projects and solution-file
+        /// MRU categories. The shell MRU service is notified first, and the active
+        /// instance's registry-backed items are cleaned up as a fallback.
+        /// </summary>
+        public int RemoveRecentProjectMruEntry(string solutionPath)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+
+            var targetPath = NormalizeMruPath(solutionPath);
+            if (string.IsNullOrWhiteSpace(targetPath))
+            {
+                return 0;
+            }
+
+            var categories = new[]
+            {
+                VSConstants.MruList.Projects,
+                VSConstants.MruList.SolutionFiles
+            };
+
+            var matchingItems = new List<Tuple<Guid, string>>();
+            foreach (var category in categories)
+            {
+                var keyPath = @"MRUItems\" + category.ToString("B") + @"\Items";
+                using (var itemsKey = UserRegistryRoot.OpenSubKey(keyPath, false))
+                {
+                    if (itemsKey == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (var valueName in itemsKey.GetValueNames())
+                    {
+                        var rawValue = Convert.ToString(itemsKey.GetValue(valueName), CultureInfo.InvariantCulture);
+                        var storedPath = ExtractMruPath(rawValue);
+                        if (PathsEqual(storedPath, targetPath))
+                        {
+                            matchingItems.Add(Tuple.Create(category, rawValue ?? string.Empty));
+                        }
+                    }
+                }
+            }
+
+            if (matchingItems.Count == 0)
+            {
+                return 0;
+            }
+
+            // Use the shell's MRU API so Visual Studio's in-memory MRU state is
+            // updated as well as the registry-backed data read by this extension.
+            var mruStore = Package.GetGlobalService(typeof(SVsMRUItemsStore)) as IVsMRUItemsStore;
+            if (mruStore != null)
+            {
+                foreach (var item in matchingItems)
+                {
+                    var category = item.Item1;
+                    var rawValue = item.Item2;
+                    var storedPath = ExtractMruPath(rawValue);
+                    try
+                    {
+                        mruStore.DeleteMRUItem(ref category, storedPath);
+                    }
+                    catch
+                    {
+                        // Some VS versions do not expose the same MRU backing store;
+                        // the registry cleanup below remains the fallback.
+                    }
+
+                    if (!string.Equals(rawValue, storedPath, StringComparison.Ordinal))
+                    {
+                        try
+                        {
+                            category = item.Item1;
+                            mruStore.DeleteMRUItem(ref category, rawValue);
+                        }
+                        catch
+                        {
+                            // Ignore an alternate stored representation not recognised by the shell.
+                        }
+                    }
+                }
+            }
+
+            // The MRU API may not be available in every VS instance. Re-scan the
+            // active hive and remove every matching occurrence in both categories.
+            var removedCount = 0;
+            foreach (var category in categories)
+            {
+                var keyPath = @"MRUItems\" + category.ToString("B") + @"\Items";
+                using (var itemsKey = UserRegistryRoot.OpenSubKey(keyPath, true))
+                {
+                    if (itemsKey == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (var valueName in itemsKey.GetValueNames())
+                    {
+                        var rawValue = Convert.ToString(itemsKey.GetValue(valueName), CultureInfo.InvariantCulture);
+                        if (PathsEqual(ExtractMruPath(rawValue), targetPath))
+                        {
+                            itemsKey.DeleteValue(valueName, false);
+                            removedCount++;
+                        }
+                    }
+                }
+            }
+
+            return removedCount > 0 ? removedCount : matchingItems.Count;
+        }
+
+        private static string ExtractMruPath(string? rawValue)
+        {
+            if (string.IsNullOrWhiteSpace(rawValue))
+            {
+                return string.Empty;
+            }
+
+            var separator = rawValue.IndexOf('|');
+            var path = separator >= 0 ? rawValue.Substring(0, separator) : rawValue;
+            return NormalizeMruPath(path);
+        }
+
+        private static string NormalizeMruPath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return string.Empty;
+            }
+
+            try
+            {
+                var value = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
+                if (value.StartsWith("file:", StringComparison.OrdinalIgnoreCase) &&
+                    Uri.TryCreate(value, UriKind.Absolute, out var fileUri) && fileUri.IsFile)
+                {
+                    value = fileUri.LocalPath;
+                }
+
+                return System.IO.Path.GetFullPath(value);
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        private static bool PathsEqual(string left, string right)
+        {
+            return !string.IsNullOrWhiteSpace(left) && !string.IsNullOrWhiteSpace(right) &&
+                string.Equals(NormalizeMruPath(left), NormalizeMruPath(right), StringComparison.OrdinalIgnoreCase);
+        }
+
         private static long GetMruPosition(string valueName)
         {
             return long.TryParse(valueName, NumberStyles.Integer, CultureInfo.InvariantCulture, out var position)

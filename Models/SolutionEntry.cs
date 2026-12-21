@@ -24,7 +24,8 @@ namespace SolutionBrowser.Models
             }
 
             GroupLabel = RootName + "  ·  " + RelativeDirectory;
-            LastWriteTime = File.GetLastWriteTime(fullPath);
+            IsMissing = !File.Exists(fullPath);
+            LastWriteTime = IsMissing ? DateTime.MinValue : File.GetLastWriteTime(fullPath);
             IconMoniker = SolutionProjectClassifier.GetIconMoniker(fullPath);
         }
 
@@ -37,6 +38,7 @@ namespace SolutionBrowser.Models
         public string GroupLabel { get; }
         public DateTime LastWriteTime { get; }
         public ImageMoniker IconMoniker { get; }
+        public bool IsMissing { get; }
 
         public string SearchText => FullPath + " " + FileName + " " + RelativeDirectory + " " + RootName;
 

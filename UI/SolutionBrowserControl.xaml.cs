@@ -552,7 +552,7 @@ namespace SolutionBrowser.UI
                 foreach (var storedPath in package.GetRecentProjectMruEntries())
                 {
                     var fullPath = NormalizeRecentSolutionPath(storedPath);
-                    if (string.IsNullOrWhiteSpace(fullPath) || !seen.Add(fullPath) || !File.Exists(fullPath))
+                    if (string.IsNullOrWhiteSpace(fullPath) || !seen.Add(fullPath))
                     {
                         continue;
                     }
@@ -577,9 +577,14 @@ namespace SolutionBrowser.UI
                 RecentEmptyStateText.Visibility = _recentSolutions.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
                 if (_currentPage == PageKind.RecentSolutions)
                 {
+                    var missingCount = _recentSolutions.Count(entry => entry.IsMissing);
                     StatusText.Text = _recentSolutions.Count == 1
                         ? "1 recent solution"
                         : _recentSolutions.Count + " recent solutions";
+                    if (missingCount > 0)
+                    {
+                        StatusText.Text += " · " + missingCount + " missing";
+                    }
                 }
             }
             catch (Exception)
@@ -657,6 +662,40 @@ namespace SolutionBrowser.UI
                 var openInNewWindow = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
                 OpenSolution(entry, openInNewWindow);
                 e.Handled = true;
+            }
+        }
+
+        private void RemoveFromRecentMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            var entry = RecentSolutionsList.SelectedItem as SolutionEntry ?? _selectedSolution;
+            if (entry == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var package = SolutionBrowserPackage.Instance;
+                if (package == null)
+                {
+                    throw new InvalidOperationException("Visual Studio's recent-solution history is unavailable.");
+                }
+
+                package.RemoveRecentProjectMruEntry(entry.FullPath);
+                _selectedSolution = null;
+                RecentSolutionsList.SelectedItem = null;
+                RefreshRecentSolutions();
+                StatusText.Text = "Removed from recent solutions";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Visual Studio could not remove this solution from its recent history." +
+                    Environment.NewLine + Environment.NewLine + ex.Message,
+                    "Unable to remove recent solution",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
             }
         }
 

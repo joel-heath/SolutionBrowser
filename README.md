@@ -1,9 +1,14 @@
+# Solution Browser
+
+## v0.2.6 changes
+
+- Added **Remove from Recent** to the Recent Solutions right-click menu. Removal updates Visual Studio's MRU service and cleans matching entries from the active Visual Studio instance's Projects and Solution Files history categories.
+- Missing recent solution files remain visible so their paths can still be copied. They use subdued italic styling and a clear "File not found" note.
+
 ## v0.2.5 changes
 
 - Fixed Windows error 126 when starting keyboard shortcut capture. A real native module handle is now acquired with `LoadLibrary("user32.dll")`; the previous `Marshal.GetHINSTANCE` call on the managed extension assembly could return an invalid sentinel handle.
 - The native module reference remains loaded for the Visual Studio process lifetime while the low-level hook may be used.
-
-# Solution Browser
 
 ## v0.2.4 changes
 
@@ -21,7 +26,7 @@
 - Reads the active keyboard bindings for the Solution Browser command from `EnvDTE.Command.Bindings`, using the command set GUID and ID rather than displaying a hardcoded shortcut.
 - Removed the placeholder text about a future shortcut editor. Settings now shows the current binding(s) and the existing Visual Studio Keyboard options location for changing them.
 
-**v0.2.4 (Visual Studio 2026 VSIX)**
+**v0.2.6 (Visual Studio 2026 VSIX)**
 
 A dockable Visual Studio tool window that indexes one or more configured source roots and lists discovered `.sln` and `.slnx` files.
 
@@ -57,7 +62,7 @@ A dockable Visual Studio tool window that indexes one or more configured source 
 
 ## Features
 
-- Recent Solutions displays existing `.sln` and `.slnx` entries from Visual Studio's recent-project and solution-file MRU categories.
+- Recent Solutions displays `.sln` and `.slnx` entries from Visual Studio's recent-project and solution-file MRU categories, including missing files; right-click an entry to open it, copy its path, or remove it from recent history.
 - Add several source roots; roots are remembered between Visual Studio sessions.
 - Recursively discover `.sln` and `.slnx` files under each root.
 - Flat mode groups results by source root and relative folder.
