@@ -147,7 +147,6 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -158,161 +157,80 @@
                            FontSize="14"
                            FontWeight="SemiBold"
                            Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
-                <TextBlock Text="Search all your configured source folders"
+                <TextBlock Text="Pick up where you left off or browse your solution folders"
                            Margin="0,2,0,0"
                            FontSize="11"
                            Opacity="0.72"
                            Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
             </StackPanel>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                <CheckBox x:Name="OrganiseIntoFoldersCheckBox"
-                          Content="Organise into folders"
-                          IsChecked="True"
-                          VerticalAlignment="Center"
-                          Margin="0,0,12,0"
-                          ToolTip="Show solutions in their folder hierarchy instead of a flat searchable list."
-                          Checked="OrganiseIntoFoldersCheckBox_Changed"
-                          Unchecked="OrganiseIntoFoldersCheckBox_Changed" />
-                <CheckBox x:Name="ShowOnStartupCheckBox"
-                          Content="Show on startup"
-                          IsChecked="False"
-                          VerticalAlignment="Center"
-                          Margin="0,0,10,0"
-                          ToolTip="Automatically open Solution Browser when Visual Studio starts without a solution."
-                          Checked="ShowOnStartupCheckBox_Changed"
-                          Unchecked="ShowOnStartupCheckBox_Changed" />
-                <Button x:Name="ScanButton"
-                        Content="Rescan"
-                        Padding="10,4"
-                        Click="ScanButton_Click" />
-            </StackPanel>
         </DockPanel>
 
-        <Grid Grid.Row="1" Margin="10,0,10,6">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <Grid Grid.Column="0">
-                <TextBox x:Name="RootPathTextBox"
-                         Height="27"
-                         VerticalContentAlignment="Center"
-                         TextChanged="RootPathTextBox_TextChanged" />
-                <TextBlock x:Name="RootPathHint"
-                           Text="Path to a source folder…"
-                           Margin="8,0,6,0"
-                           VerticalAlignment="Center"
-                           Opacity="0.58"
-                           IsHitTestVisible="False"
-                           Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
-            </Grid>
-            <Button Grid.Column="1"
-                    Content="Browse..."
-                    Margin="5,0,0,0"
-                    Padding="8,3"
-                    Click="BrowseButton_Click" />
-            <Button Grid.Column="2"
-                    Content="Add root"
-                    Margin="5,0,0,0"
-                    Padding="8,3"
-                    Click="AddRootButton_Click" />
-        </Grid>
+        <StackPanel Grid.Row="1"
+                    Orientation="Horizontal"
+                    Margin="10,0,10,8">
+            <Button x:Name="RecentTabButton"
+                    Content="Recent Solutions"
+                    MinWidth="112"
+                    Padding="10,5"
+                    BorderBrush="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}"
+                    Margin="0,0,4,0"
+                    Click="RecentTabButton_Click" />
+            <Button x:Name="BrowserTabButton"
+                    Content="Solution Browser"
+                    MinWidth="112"
+                    Padding="10,5"
+                    BorderBrush="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}"
+                    Margin="0,0,4,0"
+                    Click="BrowserTabButton_Click" />
+            <Button x:Name="SettingsTabButton"
+                    Content="Settings"
+                    MinWidth="82"
+                    Padding="10,5"
+                    BorderBrush="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}"
+                    Click="SettingsTabButton_Click" />
+        </StackPanel>
 
-        <Border Grid.Row="2"
-                Margin="10,0,10,8"
-                Padding="7,5"
-                BorderThickness="1"
-                BorderBrush="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowBorderBrushKey}}"
-                Opacity="0.9">
-            <DockPanel LastChildFill="True">
-                <TextBlock DockPanel.Dock="Top"
-                           Text="Source folders"
-                           FontSize="10"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,4"
-                           Opacity="0.75"
-                           Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
-                <ListBox x:Name="RootsList"
-                         ItemsSource="{Binding RootPaths}"
-                         MaxHeight="78"
-                         BorderThickness="0"
-                         Background="Transparent"
-                         Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <DockPanel Margin="0,1">
-                                <Button DockPanel.Dock="Right"
-                                        Content="Remove"
-                                        Tag="{Binding}"
-                                        Padding="5,1"
-                                        Margin="5,0,0,0"
-                                        FontSize="10"
-                                        Click="RemoveRootButton_Click" />
-                                <TextBlock Text="{Binding}"
-                                           TextTrimming="CharacterEllipsis"
-                                           VerticalAlignment="Center"
-                                           ToolTip="{Binding}"
-                                           Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
-                            </DockPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </DockPanel>
-        </Border>
-
-        <Grid Grid.Row="3" Margin="10,0,10,6">
+        <!-- Recent Solutions page -->
+        <Grid x:Name="RecentPage" Grid.Row="2" Margin="10,0,10,6">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <Grid Grid.Row="0" Margin="0,0,0,7">
-                <TextBox x:Name="SearchBox"
-                         Height="30"
-                         Padding="7,3"
-                         VerticalContentAlignment="Center"
-                         FontSize="13"
-                         TextChanged="SearchBox_TextChanged" />
-                <TextBlock x:Name="SearchHint"
-                           Text="Search solutions…"
-                           Margin="8,0,6,0"
-                           VerticalAlignment="Center"
-                           Opacity="0.58"
-                           IsHitTestVisible="False"
-                           Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
-            </Grid>
+            <DockPanel Grid.Row="0" Margin="0,0,0,7" LastChildFill="True">
+                <Button DockPanel.Dock="Right"
+                        Content="Refresh"
+                        Padding="9,3"
+                        Margin="8,0,0,0"
+                        Click="RefreshRecentButton_Click" />
+                <StackPanel>
+                    <TextBlock Text="Recently opened solutions"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                    <TextBlock Text="Choose a solution to reopen it. Double-click or press Enter to open."
+                               Margin="0,2,0,0"
+                               FontSize="10"
+                               Opacity="0.7"
+                               Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                </StackPanel>
+            </DockPanel>
 
             <Grid Grid.Row="1">
-                <ListView x:Name="SolutionsList"
+                <ListView x:Name="RecentSolutionsList"
                           BorderThickness="0"
                           Background="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowBackgroundBrushKey}}"
                           Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}"
                           SelectionMode="Single"
-                          PreviewMouseDown="SolutionsList_PreviewMouseDown"
-                          PreviewMouseRightButtonDown="SolutionsList_PreviewMouseRightButtonDown"
-                          SelectionChanged="SolutionsList_SelectionChanged"
-                          KeyDown="SolutionsList_KeyDown">
-                    <ListView.GroupStyle>
-                        <GroupStyle>
-                            <GroupStyle.HeaderTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding Name}"
-                                               Margin="2,9,2,3"
-                                               FontSize="11"
-                                               FontWeight="SemiBold"
-                                               Opacity="0.75"
-                                               Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
-                                </DataTemplate>
-                            </GroupStyle.HeaderTemplate>
-                        </GroupStyle>
-                    </ListView.GroupStyle>
+                          PreviewMouseDown="RecentSolutionsList_PreviewMouseDown"
+                          PreviewMouseRightButtonDown="RecentSolutionsList_PreviewMouseRightButtonDown"
+                          SelectionChanged="RecentSolutionsList_SelectionChanged"
+                          KeyDown="RecentSolutionsList_KeyDown">
                     <ListView.ItemTemplate>
                         <DataTemplate>
-                            <DockPanel Margin="2,4" LastChildFill="True">
+                            <DockPanel Margin="2,5" LastChildFill="True">
                                 <imaging:CrispImage DockPanel.Dock="Left"
-                                                    Width="18" Height="18"
-                                                    Margin="1,0,8,0"
+                                                    Width="19" Height="19"
+                                                    Margin="1,0,9,0"
                                                     VerticalAlignment="Center"
                                                     Moniker="{Binding IconMoniker}" />
                                 <StackPanel>
@@ -341,48 +259,330 @@
                     </ListView.ContextMenu>
                 </ListView>
 
-                <TreeView x:Name="FolderTree"
-                          Visibility="Collapsed"
-                          ItemsSource="{Binding FolderRoots}"
-                          BorderThickness="0"
-                          Background="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowBackgroundBrushKey}}"
-                          Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}"
-                          ItemContainerStyle="{StaticResource FolderTreeItemStyle}"
-                          SelectedItemChanged="FolderTree_SelectedItemChanged"
-                          PreviewMouseDown="FolderTree_PreviewMouseDown"
-                          PreviewMouseRightButtonDown="FolderTree_PreviewMouseRightButtonDown"
-                          KeyDown="FolderTree_KeyDown">
-                    <TreeView.ContextMenu>
-                        <ContextMenu>
-                            <MenuItem Header="Open in Current Window" Click="OpenCurrentMenuItem_Click" />
-                            <MenuItem Header="Open in New Window" Click="OpenNewMenuItem_Click" />
-                            <Separator />
-                            <MenuItem Header="Copy Full Path" Click="CopyPathMenuItem_Click" />
-                        </ContextMenu>
-                    </TreeView.ContextMenu>
-                </TreeView>
-
-                <TextBlock x:Name="EmptyStateText"
-                           Text="Add a source root folder to start indexing solutions."
+                <TextBlock x:Name="RecentEmptyStateText"
+                           Text="No recent solutions were found in Visual Studio's history. Open a solution to see it here."
                            TextWrapping="Wrap"
                            TextAlignment="Center"
                            VerticalAlignment="Center"
                            HorizontalAlignment="Center"
-                           Margin="18"
+                           Margin="24"
                            Opacity="0.65"
                            Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}"
                            IsHitTestVisible="False" />
             </Grid>
         </Grid>
 
-        <DockPanel Grid.Row="4" Margin="10,0,10,10" LastChildFill="False">
+        <!-- Existing Solution Browser page -->
+        <Grid x:Name="BrowserPage" Grid.Row="2" Margin="10,0,10,6" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <DockPanel Grid.Row="0" Margin="0,0,0,7" LastChildFill="True">
+                <Button x:Name="RescanButton"
+                        DockPanel.Dock="Right"
+                        Content="Rescan"
+                        Padding="10,4"
+                        Margin="8,0,0,0"
+                        Click="ScanButton_Click" />
+                <StackPanel>
+                    <TextBlock Text="Browse configured source folders"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                    <TextBlock Text="Find .sln and .slnx files across your chosen roots"
+                               Margin="0,2,0,0"
+                               FontSize="10"
+                               Opacity="0.7"
+                               Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                </StackPanel>
+            </DockPanel>
+
+            <Grid Grid.Row="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0" Margin="0,0,0,7">
+                    <TextBox x:Name="SearchBox"
+                             Height="30"
+                             Padding="7,3"
+                             VerticalContentAlignment="Center"
+                             FontSize="13"
+                             TextChanged="SearchBox_TextChanged" />
+                    <TextBlock x:Name="SearchHint"
+                               Text="Search solutions…"
+                               Margin="8,0,6,0"
+                               VerticalAlignment="Center"
+                               Opacity="0.58"
+                               IsHitTestVisible="False"
+                               Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                </Grid>
+
+                <Grid Grid.Row="1">
+                    <ListView x:Name="SolutionsList"
+                              BorderThickness="0"
+                              Background="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowBackgroundBrushKey}}"
+                              Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}"
+                              SelectionMode="Single"
+                              PreviewMouseDown="SolutionsList_PreviewMouseDown"
+                              PreviewMouseRightButtonDown="SolutionsList_PreviewMouseRightButtonDown"
+                              SelectionChanged="SolutionsList_SelectionChanged"
+                              KeyDown="SolutionsList_KeyDown">
+                        <ListView.GroupStyle>
+                            <GroupStyle>
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Name}"
+                                                   Margin="2,9,2,3"
+                                                   FontSize="11"
+                                                   FontWeight="SemiBold"
+                                                   Opacity="0.75"
+                                                   Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                            </GroupStyle>
+                        </ListView.GroupStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="2,4" LastChildFill="True">
+                                    <imaging:CrispImage DockPanel.Dock="Left"
+                                                        Width="18" Height="18"
+                                                        Margin="1,0,8,0"
+                                                        VerticalAlignment="Center"
+                                                        Moniker="{Binding IconMoniker}" />
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding FileName}"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                                        <TextBlock Text="{Binding DisplayDirectory}"
+                                                   Margin="0,2,0,0"
+                                                   FontSize="10"
+                                                   Opacity="0.7"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding FullPath}"
+                                                   Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                        <ListView.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Open in Current Window" Click="OpenCurrentMenuItem_Click" />
+                                <MenuItem Header="Open in New Window" Click="OpenNewMenuItem_Click" />
+                                <Separator />
+                                <MenuItem Header="Copy Full Path" Click="CopyPathMenuItem_Click" />
+                            </ContextMenu>
+                        </ListView.ContextMenu>
+                    </ListView>
+
+                    <TreeView x:Name="FolderTree"
+                              Visibility="Collapsed"
+                              ItemsSource="{Binding FolderRoots}"
+                              BorderThickness="0"
+                              Background="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowBackgroundBrushKey}}"
+                              Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}"
+                              ItemContainerStyle="{StaticResource FolderTreeItemStyle}"
+                              SelectedItemChanged="FolderTree_SelectedItemChanged"
+                              PreviewMouseDown="FolderTree_PreviewMouseDown"
+                              PreviewMouseRightButtonDown="FolderTree_PreviewMouseRightButtonDown"
+                              KeyDown="FolderTree_KeyDown">
+                        <TreeView.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Open in Current Window" Click="OpenCurrentMenuItem_Click" />
+                                <MenuItem Header="Open in New Window" Click="OpenNewMenuItem_Click" />
+                                <Separator />
+                                <MenuItem Header="Copy Full Path" Click="CopyPathMenuItem_Click" />
+                            </ContextMenu>
+                        </TreeView.ContextMenu>
+                    </TreeView>
+
+                    <TextBlock x:Name="EmptyStateText"
+                               Text="Add a source root folder to start indexing solutions."
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"
+                               VerticalAlignment="Center"
+                               HorizontalAlignment="Center"
+                               Margin="18"
+                               Opacity="0.65"
+                               Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}"
+                               IsHitTestVisible="False" />
+                </Grid>
+            </Grid>
+        </Grid>
+
+        <!-- Settings page: startup, roots, display preferences and shortcut guidance. -->
+        <ScrollViewer x:Name="SettingsPage"
+                      Grid.Row="2"
+                      Margin="10,0,10,6"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      Visibility="Collapsed">
+            <StackPanel Margin="0,0,4,4">
+                <Border Padding="11"
+                        Margin="0,0,0,9"
+                        BorderThickness="1"
+                        BorderBrush="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowBorderBrushKey}}">
+                    <StackPanel>
+                        <TextBlock Text="Startup"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,7"
+                                   Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                        <CheckBox x:Name="ShowOnStartupCheckBox"
+                                  Content="Open Solution Browser when Visual Studio starts"
+                                  IsChecked="False"
+                                  Checked="ShowOnStartupCheckBox_Changed"
+                                  Unchecked="ShowOnStartupCheckBox_Changed" />
+                        <TextBlock Text="When enabled, the window opens automatically after Visual Studio starts without a solution."
+                                   Margin="21,4,0,0"
+                                   FontSize="10"
+                                   TextWrapping="Wrap"
+                                   Opacity="0.7"
+                                   Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                    </StackPanel>
+                </Border>
+
+                <Border Padding="11"
+                        Margin="0,0,0,9"
+                        BorderThickness="1"
+                        BorderBrush="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowBorderBrushKey}}">
+                    <StackPanel>
+                        <TextBlock Text="Solution Browser roots"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,3"
+                                   Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                        <TextBlock Text="Manage the folders scanned for .sln and .slnx files."
+                                   FontSize="10"
+                                   Margin="0,0,0,8"
+                                   Opacity="0.7"
+                                   Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                        <Grid Margin="0,0,0,7">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Grid.Column="0">
+                                <TextBox x:Name="RootPathTextBox"
+                                         Height="27"
+                                         VerticalContentAlignment="Center"
+                                         TextChanged="RootPathTextBox_TextChanged" />
+                                <TextBlock x:Name="RootPathHint"
+                                           Text="Path to a source folder…"
+                                           Margin="8,0,6,0"
+                                           VerticalAlignment="Center"
+                                           Opacity="0.58"
+                                           IsHitTestVisible="False"
+                                           Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                            </Grid>
+                            <Button Grid.Column="1"
+                                    Content="Browse..."
+                                    Margin="5,0,0,0"
+                                    Padding="8,3"
+                                    Click="BrowseButton_Click" />
+                            <Button Grid.Column="2"
+                                    Content="Add root"
+                                    Margin="5,0,0,0"
+                                    Padding="8,3"
+                                    Click="AddRootButton_Click" />
+                        </Grid>
+                        <ListBox x:Name="RootsList"
+                                 ItemsSource="{Binding RootPaths}"
+                                 MinHeight="52"
+                                 MaxHeight="170"
+                                 BorderThickness="0"
+                                 Background="Transparent"
+                                 Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,2">
+                                        <Button DockPanel.Dock="Right"
+                                                Content="Remove"
+                                                Tag="{Binding}"
+                                                Padding="5,1"
+                                                Margin="5,0,0,0"
+                                                FontSize="10"
+                                                Click="RemoveRootButton_Click" />
+                                        <TextBlock Text="{Binding}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"
+                                                   ToolTip="{Binding}"
+                                                   Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Text="Changes are saved automatically. Use Rescan on the Solution Browser page to refresh its results."
+                                   Margin="0,6,0,0"
+                                   FontSize="10"
+                                   TextWrapping="Wrap"
+                                   Opacity="0.7"
+                                   Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                    </StackPanel>
+                </Border>
+
+                <Border Padding="11"
+                        Margin="0,0,0,9"
+                        BorderThickness="1"
+                        BorderBrush="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowBorderBrushKey}}">
+                    <StackPanel>
+                        <TextBlock Text="Display"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,7"
+                                   Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                        <CheckBox x:Name="OrganiseIntoFoldersCheckBox"
+                                  Content="Organise solutions into their folder hierarchy"
+                                  IsChecked="True"
+                                  Checked="OrganiseIntoFoldersCheckBox_Changed"
+                                  Unchecked="OrganiseIntoFoldersCheckBox_Changed" />
+                        <TextBlock Text="When disabled, the browser shows a flat searchable list grouped by source folder."
+                                   Margin="21,4,0,0"
+                                   FontSize="10"
+                                   TextWrapping="Wrap"
+                                   Opacity="0.7"
+                                   Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                    </StackPanel>
+                </Border>
+
+                <Border Padding="11"
+                        BorderThickness="1"
+                        BorderBrush="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowBorderBrushKey}}">
+                    <StackPanel>
+                        <TextBlock Text="Keyboard shortcut"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,5"
+                                   Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                        <TextBlock Text="Current shortcut: Ctrl+Alt+Shift+F5"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                        <TextBlock Text="To change it, open Tools &gt; Options &gt; Environment &gt; Keyboard and search for Solution Browser."
+                                   Margin="0,4,0,0"
+                                   FontSize="10"
+                                   TextWrapping="Wrap"
+                                   Opacity="0.7"
+                                   Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <DockPanel Grid.Row="3" Margin="10,0,10,10" LastChildFill="False">
             <TextBlock x:Name="StatusText"
                        DockPanel.Dock="Left"
                        VerticalAlignment="Center"
                        FontSize="10"
                        Opacity="0.75"
                        Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <StackPanel x:Name="FooterActions"
+                        DockPanel.Dock="Right"
+                        Orientation="Horizontal">
                 <Button x:Name="OpenCurrentButton"
                         Content="Open"
                         IsEnabled="False"

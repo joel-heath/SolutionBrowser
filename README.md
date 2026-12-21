@@ -1,6 +1,15 @@
-# Solution Browser v0.1.21 (Visual Studio 2026 VSIX)
+# Solution Browser v0.2.0 (Visual Studio 2026 VSIX)
 
 A dockable Visual Studio tool window that indexes one or more configured source roots and lists discovered `.sln` and `.slnx` files.
+
+## v0.2.0 changes
+
+- Added a three-page interface: **Recent Solutions**, **Solution Browser**, and **Settings**.
+- Recent Solutions reads Visual Studio's native solution-file MRU list through `IVsMRUItemsStore`, keeping the list in sync with Visual Studio's own recent-solution history.
+- Recent entries can be opened in the current or a new Visual Studio instance, or copied via the context menu. Missing files are omitted.
+- Moved startup behaviour, configured source roots, and folder-display preference into Settings. These settings continue to save automatically.
+- Added a dedicated keyboard-shortcut information section, with instructions for changing the shortcut in Visual Studio's Keyboard options.
+- Recent Solutions is the initial page when the tool window opens.
 
 ## v0.1.18 changes
 
@@ -14,6 +23,7 @@ A dockable Visual Studio tool window that indexes one or more configured source 
 
 ## Interaction
 
+- Switch between Recent Solutions, Solution Browser, and Settings using the navigation tabs at the top of the tool window.
 - `Ctrl+Alt+Shift+F5` is the default global shortcut for opening Solution Browser.
 - Users can customise the shortcut through **Tools > Options > Environment > Keyboard**. Visual Studio may give a more specific editor binding priority over a global binding.
 - Single left-click selects a solution; it does not open it.
@@ -24,6 +34,7 @@ A dockable Visual Studio tool window that indexes one or more configured source 
 
 ## Features
 
+- Recent Solutions displays existing `.sln` and `.slnx` entries from Visual Studio's recent-solution history.
 - Add several source roots; roots are remembered between Visual Studio sessions.
 - Recursively discover `.sln` and `.slnx` files under each root.
 - Flat mode groups results by source root and relative folder.

@@ -14,6 +14,7 @@ using System.Windows.Threading;
 using DTE = EnvDTE.DTE;
 using DiagnosticsProcess = System.Diagnostics.Process;
 using DiagnosticsProcessStartInfo = System.Diagnostics.ProcessStartInfo;
+using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 using SolutionBrowser.Models;
@@ -23,10 +24,19 @@ namespace SolutionBrowser.UI
 {
     public partial class SolutionBrowserControl : UserControl
     {
+        private enum PageKind
+        {
+            RecentSolutions,
+            SolutionBrowser,
+            Settings
+        }
+
         private readonly ObservableCollection<SolutionEntry> _solutions = new ObservableCollection<SolutionEntry>();
+        private readonly ObservableCollection<SolutionEntry> _recentSolutions = new ObservableCollection<SolutionEntry>();
         private readonly ICollectionView _solutionsView;
         private CancellationTokenSource? _scanCancellation;
         private SolutionEntry? _selectedSolution;
+        private PageKind _currentPage = PageKind.RecentSolutions;
 
         public ObservableCollection<string> RootPaths { get; } = new ObservableCollection<string>();
         public ObservableCollection<SolutionTreeNode> FolderRoots { get; } = new ObservableCollection<SolutionTreeNode>();
@@ -42,6 +52,7 @@ namespace SolutionBrowser.UI
             _solutionsView = CollectionViewSource.GetDefaultView(_solutions);
             _solutionsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(SolutionEntry.GroupLabel)));
             SolutionsList.ItemsSource = _solutionsView;
+            RecentSolutionsList.ItemsSource = _recentSolutions;
 
             var settings = SettingsStore.Load();
             foreach (var root in settings.Roots.Where(path => !string.IsNullOrWhiteSpace(path)))
@@ -62,11 +73,13 @@ namespace SolutionBrowser.UI
             UpdatePlaceholderVisibility();
             ApplyDisplayMode();
             UpdateEmptyState(0, string.Empty);
+            UpdateTabAppearance();
         }
 
         private void Control_Loaded(object sender, RoutedEventArgs e)
         {
             ThreadHelper.ThrowIfNotOnUIThread();
+            RefreshRecentSolutions();
 
             if (RootPaths.Count > 0 && _solutions.Count == 0)
             {
@@ -107,7 +120,217 @@ namespace SolutionBrowser.UI
                 ClearCurrentSelection();
                 UpdatePlaceholderVisibility();
                 ApplySearchFilter(false);
+                RefreshRecentSolutions();
             }));
+        }
+
+        private void RecentTabButton_Click(object sender, RoutedEventArgs e)
+        {
+            ShowPage(PageKind.RecentSolutions);
+        }
+
+        private void BrowserTabButton_Click(object sender, RoutedEventArgs e)
+        {
+            ShowPage(PageKind.SolutionBrowser);
+        }
+
+        private void SettingsTabButton_Click(object sender, RoutedEventArgs e)
+        {
+            ShowPage(PageKind.Settings);
+        }
+
+        private void ShowPage(PageKind page)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            _currentPage = page;
+
+            RecentPage.Visibility = page == PageKind.RecentSolutions ? Visibility.Visible : Visibility.Collapsed;
+            BrowserPage.Visibility = page == PageKind.SolutionBrowser ? Visibility.Visible : Visibility.Collapsed;
+            SettingsPage.Visibility = page == PageKind.Settings ? Visibility.Visible : Visibility.Collapsed;
+            FooterActions.Visibility = page == PageKind.Settings ? Visibility.Collapsed : Visibility.Visible;
+
+            ClearCurrentSelection();
+            UpdateTabAppearance();
+
+            if (page == PageKind.RecentSolutions)
+            {
+                RefreshRecentSolutions();
+            }
+            else if (page == PageKind.SolutionBrowser && RootPaths.Count > 0 && _solutions.Count == 0)
+            {
+                StartScan();
+            }
+            else if (page == PageKind.SolutionBrowser)
+            {
+                ApplySearchFilter(false);
+            }
+            else if (page == PageKind.Settings)
+            {
+                StatusText.Text = "Settings are saved automatically";
+            }
+        }
+
+        private void UpdateTabAppearance()
+        {
+            SetTabAppearance(RecentTabButton, _currentPage == PageKind.RecentSolutions);
+            SetTabAppearance(BrowserTabButton, _currentPage == PageKind.SolutionBrowser);
+            SetTabAppearance(SettingsTabButton, _currentPage == PageKind.Settings);
+        }
+
+        private static void SetTabAppearance(Button button, bool isSelected)
+        {
+            button.FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Normal;
+            button.BorderThickness = isSelected ? new Thickness(0, 0, 0, 2) : new Thickness(0);
+        }
+
+        private void RefreshRecentButton_Click(object sender, RoutedEventArgs e)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            RefreshRecentSolutions();
+        }
+
+        private void RefreshRecentSolutions()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (RecentSolutionsList.SelectedItem is SolutionEntry selected && ReferenceEquals(selected, _selectedSolution))
+            {
+                _selectedSolution = null;
+                RecentSolutionsList.SelectedItem = null;
+                UpdateActionButtons();
+            }
+            _recentSolutions.Clear();
+
+            try
+            {
+                // Use Visual Studio's own solution-file MRU collection, not a parallel
+                // extension-specific history. The list is already ordered most-recent first.
+                var mruStore = Package.GetGlobalService(typeof(SVsMRUItemsStore)) as IVsMRUItemsStore;
+                if (mruStore == null)
+                {
+                    RecentEmptyStateText.Text = "Visual Studio's recent solution history is not available right now.";
+                    RecentEmptyStateText.Visibility = Visibility.Visible;
+                    if (_currentPage == PageKind.RecentSolutions)
+                    {
+                        StatusText.Text = "Recent solutions unavailable";
+                    }
+                    return;
+                }
+
+                var category = VSConstants.MruList.SolutionFiles;
+                var paths = new string[100];
+                var retrievedCount = mruStore.GetMRUItems(ref category, string.Empty, (uint)paths.Length, paths);
+                var itemCount = (int)Math.Min((uint)paths.Length, retrievedCount);
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                for (var index = 0; index < itemCount; index++)
+                {
+                    var fullPath = NormalizeRecentSolutionPath(paths[index]);
+                    if (string.IsNullOrWhiteSpace(fullPath) || !seen.Add(fullPath) || !File.Exists(fullPath))
+                    {
+                        continue;
+                    }
+
+                    var extension = Path.GetExtension(fullPath);
+                    if (!extension.Equals(".sln", StringComparison.OrdinalIgnoreCase) &&
+                        !extension.Equals(".slnx", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    var directory = Path.GetDirectoryName(fullPath);
+                    if (string.IsNullOrWhiteSpace(directory))
+                    {
+                        continue;
+                    }
+
+                    _recentSolutions.Add(new SolutionEntry(fullPath, directory));
+                }
+
+                RecentEmptyStateText.Text = "No recent solutions were found in Visual Studio's history. Open a solution to see it here.";
+                RecentEmptyStateText.Visibility = _recentSolutions.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                if (_currentPage == PageKind.RecentSolutions)
+                {
+                    StatusText.Text = _recentSolutions.Count == 1
+                        ? "1 recent solution"
+                        : _recentSolutions.Count + " recent solutions";
+                }
+            }
+            catch (Exception)
+            {
+                RecentEmptyStateText.Text = "Couldn't read Visual Studio's recent solution history.";
+                RecentEmptyStateText.Visibility = Visibility.Visible;
+                if (_currentPage == PageKind.RecentSolutions)
+                {
+                    StatusText.Text = "Recent solutions unavailable";
+                }
+            }
+        }
+
+        private static string NormalizeRecentSolutionPath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return string.Empty;
+            }
+
+            try
+            {
+                var value = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
+                if (value.StartsWith("file:", StringComparison.OrdinalIgnoreCase) &&
+                    Uri.TryCreate(value, UriKind.Absolute, out var fileUri) && fileUri.IsFile)
+                {
+                    value = fileUri.LocalPath;
+                }
+
+                return Path.GetFullPath(value);
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        private void RecentSolutionsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            _selectedSolution = RecentSolutionsList.SelectedItem as SolutionEntry;
+            UpdateActionButtons();
+        }
+
+        private void RecentSolutionsList_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (e.ChangedButton != MouseButton.Middle)
+            {
+                return;
+            }
+
+            var item = ItemsControl.ContainerFromElement(RecentSolutionsList, e.OriginalSource as DependencyObject) as ListViewItem;
+            if (item?.DataContext is SolutionEntry entry)
+            {
+                RecentSolutionsList.SelectedItem = entry;
+                OpenSolution(entry, true);
+                e.Handled = true;
+            }
+        }
+
+        private void RecentSolutionsList_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            var item = ItemsControl.ContainerFromElement(RecentSolutionsList, e.OriginalSource as DependencyObject) as ListViewItem;
+            if (item?.DataContext is SolutionEntry entry)
+            {
+                RecentSolutionsList.SelectedItem = entry;
+            }
+        }
+
+        private void RecentSolutionsList_KeyDown(object sender, KeyEventArgs e)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (e.Key == Key.Enter && RecentSolutionsList.SelectedItem is SolutionEntry entry)
+            {
+                var openInNewWindow = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
+                OpenSolution(entry, openInNewWindow);
+                e.Handled = true;
+            }
         }
 
         private void ShowOnStartupCheckBox_Changed(object sender, RoutedEventArgs e)
@@ -259,8 +482,11 @@ namespace SolutionBrowser.UI
             _scanCancellation = cancellation;
             var roots = RootPaths.ToArray();
 
-            ScanButton.IsEnabled = false;
-            StatusText.Text = "Scanning folders…";
+            RescanButton.IsEnabled = false;
+            if (_currentPage == PageKind.SolutionBrowser)
+            {
+                StatusText.Text = "Scanning folders…";
+            }
             EmptyStateText.Visibility = Visibility.Visible;
             EmptyStateText.Text = "Scanning configured folders…";
 
@@ -289,7 +515,10 @@ namespace SolutionBrowser.UI
             }
             catch (Exception ex)
             {
-                StatusText.Text = "Scan failed";
+                if (_currentPage == PageKind.SolutionBrowser)
+                {
+                    StatusText.Text = "Scan failed";
+                }
                 MessageBox.Show("An error occurred while scanning the configured folders.\n\n" + ex.Message,
                     "Solution Browser", MessageBoxButton.OK, MessageBoxImage.Error);
             }
@@ -297,7 +526,7 @@ namespace SolutionBrowser.UI
             {
                 if (ReferenceEquals(_scanCancellation, cancellation))
                 {
-                    ScanButton.IsEnabled = true;
+                    RescanButton.IsEnabled = true;
                     cancellation.Dispose();
                     _scanCancellation = null;
                 }
@@ -328,13 +557,16 @@ namespace SolutionBrowser.UI
                 .ToList();
             RebuildFolderTree(matching, query.Length > 0);
 
-            if (query.Length == 0)
+            if (_currentPage == PageKind.SolutionBrowser)
             {
-                StatusText.Text = _solutions.Count + (_solutions.Count == 1 ? " solution found" : " solutions found");
-            }
-            else
-            {
-                StatusText.Text = matching.Count + " of " + _solutions.Count + " solutions match";
+                if (query.Length == 0)
+                {
+                    StatusText.Text = _solutions.Count + (_solutions.Count == 1 ? " solution found" : " solutions found");
+                }
+                else
+                {
+                    StatusText.Text = matching.Count + " of " + _solutions.Count + " solutions match";
+                }
             }
 
             UpdateEmptyState(matching.Count, query);
@@ -510,6 +742,10 @@ namespace SolutionBrowser.UI
             {
                 SolutionsList.SelectedItem = null;
             }
+            if (RecentSolutionsList != null)
+            {
+                RecentSolutionsList.SelectedItem = null;
+            }
             UpdateActionButtons();
         }
 
@@ -563,7 +799,11 @@ namespace SolutionBrowser.UI
                 return;
             }
 
-            SolutionsList.SelectedItem = entry;
+            var ownerList = ItemsControl.ItemsControlFromItemContainer(item) as ListView;
+            if (ownerList != null)
+            {
+                ownerList.SelectedItem = entry;
+            }
             OpenSolution(entry, false);
             e.Handled = true;
         }
