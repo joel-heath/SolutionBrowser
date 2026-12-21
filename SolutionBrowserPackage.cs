@@ -405,7 +405,11 @@ namespace SolutionBrowser
 
         private static string NormalizeShortcut(string value)
         {
-            return string.Join("+", value.Split('+').Select(part => part.Trim().ToLowerInvariant()));
+            // EnvDTE represents a two-stroke Visual Studio shortcut as
+            // "Ctrl+K, Ctrl+C". Normalise each stroke independently so spacing
+            // around the chord separator does not affect collision detection.
+            return string.Join(", ", value.Split(',').Select(stroke =>
+                string.Join("+", stroke.Split('+').Select(part => part.Trim().ToLowerInvariant()))));
         }
 
         public IReadOnlyList<string> GetKeyboardScopes()

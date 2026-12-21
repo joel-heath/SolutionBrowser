@@ -1,5 +1,11 @@
 # Solution Browser
 
+## v0.2.8 changes
+
+- Added two-stroke Visual Studio keyboard chord capture, for example `Ctrl+K, Ctrl+C`.
+- The capture field shows the first stroke while waiting for a second. Clicking **Add shortcut** after the first stroke registers it as a normal single-stroke shortcut; entering a second stroke before leaving the field registers a chord.
+- Chord strings use EnvDTE's documented `scope::modifiers+key, modifiers+key` format, and collision matching normalises each stroke independently.
+
 ## v0.2.7 changes
 
 - Removed the redundant “path still available to copy” wording from missing recent entries; the indicator now simply says “File not found”. Existing solutions have no extra availability label.
@@ -32,7 +38,7 @@
 - Reads the active keyboard bindings for the Solution Browser command from `EnvDTE.Command.Bindings`, using the command set GUID and ID rather than displaying a hardcoded shortcut.
 - Removed the placeholder text about a future shortcut editor. Settings now shows the current binding(s) and the existing Visual Studio Keyboard options location for changing them.
 
-**v0.2.7 (Visual Studio 2026 VSIX)**
+**v0.2.8 (Visual Studio 2026 VSIX)**
 
 A dockable Visual Studio tool window that indexes one or more configured source roots and lists discovered `.sln` and `.slnx` files.
 
@@ -102,7 +108,7 @@ Configured roots and preferences are stored in `%LOCALAPPDATA%\SolutionBrowser\s
 ## Version 0.2.2
 
 - Added in-window keyboard shortcut management.
-- Click the capture field, then press the modifier keys and key together. Visual Studio shortcuts are intercepted only while this field has focus; click elsewhere to resume them.
+- Click the capture field, then enter one shortcut stroke or a two-stroke chord (for example, `Ctrl+K, Ctrl+C`). After the first stroke, click Add to register a single-stroke shortcut or enter a second stroke to complete a chord. Visual Studio shortcuts are intercepted only while this field has focus; click elsewhere to resume them.
 - Select a Visual Studio keyboard scope (Global by default).
 - Detect conflicting bindings before assignment; Global checks every scope.
 - Confirming a conflict removes the conflicting binding(s) before assigning the shortcut.

@@ -317,7 +317,7 @@ namespace SolutionBrowser.UI
                     _shortcutCaptureActive = false;
                     StatusText.Text = "Unable to load the native keyboard hook module (Windows error " +
                         loadError + ": " + new System.ComponentModel.Win32Exception(loadError).Message + ").";
-                    ShortcutCaptureTextBox.Text = "Click to capture a key combination...";
+                    ShortcutCaptureTextBox.Text = "Click to capture a shortcut...";
                     return;
                 }
             }
@@ -331,11 +331,11 @@ namespace SolutionBrowser.UI
                 _shortcutCaptureActive = false;
                 StatusText.Text = "Unable to intercept keyboard input (Windows error " + error + ": " +
                     new System.ComponentModel.Win32Exception(error).Message + ").";
-                ShortcutCaptureTextBox.Text = "Click to capture a key combination...";
+                ShortcutCaptureTextBox.Text = "Click to capture a shortcut...";
                 return;
             }
 
-            ShortcutCaptureTextBox.Text = "Press and hold a shortcut...";
+            ShortcutCaptureTextBox.Text = "Press the first shortcut stroke...";
             StatusText.Text = "Keyboard shortcuts are suspended while this field has focus.";
         }
 
@@ -352,7 +352,7 @@ namespace SolutionBrowser.UI
             }
 
             if (ShortcutCaptureTextBox != null && string.IsNullOrEmpty(_capturedShortcut))
-                ShortcutCaptureTextBox.Text = "Click to capture a key combination...";
+                ShortcutCaptureTextBox.Text = "Click to capture a shortcut...";
 
             if (wasActive && IsVisible && _currentPage == PageKind.Settings)
                 StatusText.Text = "Shortcut capture ended.";
@@ -422,9 +422,12 @@ namespace SolutionBrowser.UI
             if (IsAnyKeyDown(VkShift, VkLShift, VkRShift)) parts.Add("Shift");
             if (IsAnyKeyDown(VkLWin, VkRWin)) parts.Add("Win");
 
-            if (parts.Count == 0)
+            var isFirstStroke = string.IsNullOrEmpty(_capturedShortcut);
+            if (parts.Count == 0 && isFirstStroke)
             {
-                _capturedShortcut = string.Empty;
+                // Keep the existing protection against accidentally assigning a
+                // plain character as a one-stroke shortcut. Visual Studio does
+                // allow the second stroke of a chord to be an unmodified key.
                 ShortcutCaptureTextBox.Text = "Hold Ctrl, Alt or Shift with a key";
                 return;
             }
@@ -439,8 +442,29 @@ namespace SolutionBrowser.UI
                 keyName = keyName.ToUpperInvariant();
 
             parts.Add(keyName);
-            _capturedShortcut = string.Join("+", parts);
+            var stroke = string.Join("+", parts);
+
+            if (string.IsNullOrEmpty(_capturedShortcut))
+            {
+                // Keep the first stroke as a valid single-key shortcut. If another
+                // stroke is entered before focus leaves the capture box, it becomes
+                // a Visual Studio two-stroke chord. Clicking Add immediately after
+                // this point still registers an ordinary one-stroke shortcut.
+                _capturedShortcut = stroke;
+                ShortcutCaptureTextBox.Text = stroke + ", …";
+                StatusText.Text = "First stroke captured. Press a second stroke for a chord, or click Add shortcut for a single-stroke binding.";
+                return;
+            }
+
+            // Visual Studio supports one- and two-stroke shortcuts. Once the second
+            // stroke has been captured, continue swallowing keyboard input until
+            // focus leaves the field, but do not append a third stroke.
+            if (_capturedShortcut.IndexOf(',') >= 0)
+                return;
+
+            _capturedShortcut += ", " + stroke;
             ShortcutCaptureTextBox.Text = _capturedShortcut;
+            StatusText.Text = "Two-stroke chord captured.";
         }
 
         private bool IsAnyKeyDown(params int[] virtualKeys)
@@ -490,7 +514,7 @@ namespace SolutionBrowser.UI
                 package.AddOpenCommandBinding(scope, _capturedShortcut, removeConflicts);
                 _capturedShortcut = string.Empty;
                 StopShortcutCapture();
-                ShortcutCaptureTextBox.Text = "Click to capture a key combination...";
+                ShortcutCaptureTextBox.Text = "Click to capture a shortcut...";
                 RefreshShortcutDisplay();
                 StatusText.Text = "Shortcut added.";
             }

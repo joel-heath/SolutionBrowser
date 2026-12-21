@@ -628,10 +628,10 @@
                                      IsReadOnly="True"
                                      Focusable="True"
                                      IsTabStop="True"
-                                     ToolTip="Click here to capture a shortcut. Visual Studio keyboard shortcuts are temporarily suspended until focus leaves this field."
+                                     ToolTip="Click here, then enter one shortcut stroke or a two-stroke Visual Studio chord. Keyboard shortcuts are suspended until focus leaves this field."
                                      GotKeyboardFocus="ShortcutCaptureTextBox_GotKeyboardFocus"
                                      LostKeyboardFocus="ShortcutCaptureTextBox_LostKeyboardFocus"
-                                     Text="Click to capture a key combination..." />
+                                     Text="Click to capture a shortcut..." />
                             <ComboBox x:Name="ShortcutScopeComboBox"
                                       Grid.Column="1"
                                       Height="28"
