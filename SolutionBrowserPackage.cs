@@ -31,6 +31,12 @@ namespace SolutionBrowser
 
         public static SolutionBrowserPackage? Instance { get; private set; }
 
+        // The modern ProjectMruList data source is cached by Visual Studio for the
+        // lifetime of the IDE. Keep a session-level exclusion as a fallback in case
+        // a particular VS build exposes the collection as read-only.
+        private readonly HashSet<string> _suppressedRecentProjectPaths =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         protected override async Task InitializeAsync(CancellationToken cancellationToken, IProgress<ServiceProgressData> progress)
         {
             // Keep package initialization minimal: register the command only.
@@ -146,7 +152,7 @@ namespace SolutionBrowser
             // remains available even when IVsMRUItemsStore.GetMRUItems returns no items.
             if (TryAppendProjectMruListEntries(entries, seenPaths) && entries.Count > 0)
             {
-                return entries;
+                return FilterSuppressedRecentProjectPaths(entries);
             }
 
             var categories = new[]
@@ -199,7 +205,14 @@ namespace SolutionBrowser
                 AppendRegistryMruEntries(category, entries, seenPaths);
             }
 
-            return entries;
+            return FilterSuppressedRecentProjectPaths(entries);
+        }
+
+        private IReadOnlyList<string> FilterSuppressedRecentProjectPaths(List<string> entries)
+        {
+            return entries
+                .Where(path => !_suppressedRecentProjectPaths.Contains(NormalizeMruPath(path)))
+                .ToList();
         }
 
         private static readonly Guid ProjectMruListDataSourceId =
@@ -282,6 +295,212 @@ namespace SolutionBrowser
                 // Internal shell implementation details can change between VS releases.
                 // The supported MRU service and registry reader below are fallbacks.
                 return false;
+            }
+        }
+
+        /// <summary>
+        /// Mutates Visual Studio's live Recent Projects collection. Editing only the
+        /// registry is insufficient because ProjectMruList keeps an in-memory cache
+        /// until the IDE is restarted.
+        /// </summary>
+        private bool TryMutateLiveProjectMruListEntry(string solutionPath, bool remove)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+
+            var targetPath = NormalizeMruPath(solutionPath);
+            if (string.IsNullOrWhiteSpace(targetPath))
+            {
+                return false;
+            }
+
+            try
+            {
+                var dataSourceFactory = Package.GetGlobalService(typeof(SVsDataSourceFactory)) as IVsDataSourceFactory;
+                if (dataSourceFactory == null)
+                {
+                    return false;
+                }
+
+                IVsUIDataSource projectMruList;
+                var hr = dataSourceFactory.GetDataSource(ProjectMruListDataSourceId, 1, out projectMruList);
+                if (hr < 0 || projectMruList == null)
+                {
+                    return false;
+                }
+
+                var projectMruListType = FindVisualStudioInternalType(
+                    "Microsoft.VisualStudio.PlatformUI.ProjectMruList");
+                var fileSystemMruItemType = FindVisualStudioInternalType(
+                    "Microsoft.VisualStudio.PlatformUI.FileSystemMruItem");
+                if (projectMruListType == null || fileSystemMruItemType == null)
+                {
+                    return false;
+                }
+
+                var itemsProperty = projectMruListType.GetProperty(
+                    "Items", BindingFlags.Public | BindingFlags.Instance);
+                var pathProperty = fileSystemMruItemType.GetProperty(
+                    "Path", BindingFlags.Public | BindingFlags.Instance);
+                if (itemsProperty == null || pathProperty == null)
+                {
+                    return false;
+                }
+
+                var itemsObject = itemsProperty.GetValue(projectMruList);
+                var items = itemsObject as System.Collections.IEnumerable;
+                var mutableItems = itemsObject as IVsUIDynamicCollection;
+                var mutableList = itemsObject as System.Collections.IList;
+                if (items == null || (mutableItems == null && mutableList == null))
+                {
+                    return false;
+                }
+
+                var matches = new List<Tuple<uint, object>>();
+                uint index = 0;
+                foreach (var item in items)
+                {
+                    var path = item == null || !fileSystemMruItemType.IsInstanceOfType(item)
+                        ? string.Empty
+                        : Convert.ToString(pathProperty.GetValue(item), CultureInfo.InvariantCulture) ?? string.Empty;
+                    if (PathsEqual(NormalizeMruPath(path), targetPath))
+                    {
+                        matches.Add(Tuple.Create(index, item));
+                    }
+
+                    index++;
+                }
+
+                if (matches.Count == 0)
+                {
+                    return false;
+                }
+
+                if (remove)
+                {
+                    var removedAny = false;
+                    // Remove from the end so earlier indices remain stable.
+                    for (var i = matches.Count - 1; i >= 0; i--)
+                    {
+                        int removeHr;
+                        if (mutableItems != null)
+                        {
+                            removeHr = mutableItems.RemoveItem(matches[i].Item1);
+                        }
+                        else
+                        {
+                            mutableList!.RemoveAt(checked((int)matches[i].Item1));
+                            removeHr = 0;
+                        }
+
+                        if (removeHr >= 0)
+                        {
+                            removedAny = true;
+                        }
+                    }
+                    return removedAny;
+                }
+
+                var firstMatch = matches[0];
+                if (firstMatch.Item1 == 0)
+                {
+                    return true;
+                }
+
+                var originalIndex = firstMatch.Item1;
+                if (mutableList != null && mutableItems == null)
+                {
+                    var item = firstMatch.Item2;
+                    mutableList.RemoveAt(checked((int)originalIndex));
+                    try
+                    {
+                        mutableList.Insert(0, item);
+                        return true;
+                    }
+                    catch
+                    {
+                        // Restore the original position if insertion fails after removal.
+                        mutableList.Insert(Math.Min(checked((int)originalIndex), mutableList.Count), item);
+                        throw;
+                    }
+                }
+
+                IVsUIDataSource itemDataSource = firstMatch.Item2 as IVsUIDataSource;
+                if (itemDataSource == null)
+                {
+                    var getItemHr = mutableItems!.GetItem(originalIndex, out itemDataSource);
+                    if (getItemHr < 0 || itemDataSource == null)
+                    {
+                        return false;
+                    }
+                }
+
+                Marshal.ThrowExceptionForHR(mutableItems!.RemoveItem(originalIndex));
+                try
+                {
+                    Marshal.ThrowExceptionForHR(mutableItems.InsertItem(0, itemDataSource));
+                    return true;
+                }
+                catch
+                {
+                    // Restore the original position if insertion fails after removal.
+                    try
+                    {
+                        uint currentCount;
+                        if (mutableItems.get_Count(out currentCount) >= 0)
+                        {
+                            var restoreIndex = Math.Min(originalIndex, currentCount);
+                            mutableItems.InsertItem(restoreIndex, itemDataSource);
+                        }
+                    }
+                    catch
+                    {
+                        // Preserve the original insert failure.
+                    }
+                    throw;
+                }
+            }
+            catch (Exception ex)
+            {
+                ActivityLog.LogWarning("Solution Browser", "Could not mutate Visual Studio's live ProjectMruList: " + ex);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Moves an existing solution to the top of the live Visual Studio recent list.
+        /// </summary>
+        public void PromoteRecentProjectMruEntry(string solutionPath)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+
+            var targetPath = NormalizeMruPath(solutionPath);
+            if (string.IsNullOrWhiteSpace(targetPath))
+            {
+                return;
+            }
+
+            _suppressedRecentProjectPaths.Remove(targetPath);
+            if (TryMutateLiveProjectMruListEntry(targetPath, remove: false))
+            {
+                return;
+            }
+
+            // Compatibility fallback for VS instances that do not expose the live
+            // ProjectMruList collection as a mutable IVsUIDynamicCollection.
+            var mruStore = Package.GetGlobalService(typeof(SVsMRUItemsStore)) as IVsMRUItemsStore;
+            if (mruStore != null)
+            {
+                var category = VSConstants.MruList.Projects;
+                try
+                {
+                    mruStore.AddMRUItem(ref category, targetPath);
+                    category = VSConstants.MruList.Projects;
+                    mruStore.SetMRUItem(ref category, targetPath);
+                }
+                catch (Exception ex)
+                {
+                    ActivityLog.LogWarning("Solution Browser", "Could not promote the solution in the legacy MRU store: " + ex);
+                }
             }
         }
 
@@ -385,12 +604,13 @@ namespace SolutionBrowser
                 }
             }
 
-            if (matchingItems.Count == 0)
-            {
-                return 0;
-            }
+            // Remove from the live ProjectMruList collection first. This is the
+            // collection used by the modern Recent Projects UI and keeps Refresh from
+            // bringing the entry straight back from Visual Studio's in-memory cache.
+            var removedFromLiveList = TryMutateLiveProjectMruListEntry(targetPath, remove: true);
+            _suppressedRecentProjectPaths.Add(targetPath);
 
-            // Use the shell's MRU API so Visual Studio's in-memory MRU state is
+            // Use the shell's MRU API so Visual Studio's older MRU state is also
             // updated as well as the registry-backed data read by this extension.
             var mruStore = Package.GetGlobalService(typeof(SVsMRUItemsStore)) as IVsMRUItemsStore;
             if (mruStore != null)
@@ -450,7 +670,7 @@ namespace SolutionBrowser
                 }
             }
 
-            return removedCount > 0 ? removedCount : matchingItems.Count;
+            return Math.Max(removedCount, Math.Max(matchingItems.Count, removedFromLiveList ? 1 : 0));
         }
 
         private static string ExtractMruPath(string? rawValue)

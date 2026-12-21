@@ -1334,6 +1334,11 @@ namespace SolutionBrowser.UI
                 {
                     // Keep this browser open so the user can launch additional instances.
                     OpenInNewVisualStudioInstance(entry.FullPath);
+                    SolutionBrowserPackage.Instance?.PromoteRecentProjectMruEntry(entry.FullPath);
+                    if (_currentPage == PageKind.RecentSolutions)
+                    {
+                        RefreshRecentSolutions();
+                    }
                     return;
                 }
 
@@ -1344,6 +1349,7 @@ namespace SolutionBrowser.UI
                 }
 
                 dte.Solution.Open(entry.FullPath);
+                SolutionBrowserPackage.Instance?.PromoteRecentProjectMruEntry(entry.FullPath);
 
                 // Hide only after DTE has successfully opened the solution in this instance.
                 CloseRequested?.Invoke(this, EventArgs.Empty);
