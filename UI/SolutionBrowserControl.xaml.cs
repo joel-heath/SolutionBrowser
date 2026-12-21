@@ -493,7 +493,8 @@ namespace SolutionBrowser.UI
                 if (conflicts.Count > 0)
                 {
                     var details = string.Join(Environment.NewLine, conflicts.Select(conflict =>
-                        conflict.CommandName + " (" + conflict.Binding + ")"));
+                        conflict.CommandName + " (" + conflict.Binding + ")" +
+                        (string.IsNullOrWhiteSpace(conflict.Reason) ? string.Empty : " — " + conflict.Reason)));
                     var uiShell = Package.GetGlobalService(typeof(SVsUIShell)) as IVsUIShell;
                     if (uiShell == null)
                     {

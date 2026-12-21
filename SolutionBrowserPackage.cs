@@ -394,6 +394,7 @@ namespace SolutionBrowser
         {
             public string CommandName { get; set; } = string.Empty;
             public string Binding { get; set; } = string.Empty;
+            public string Reason { get; set; } = string.Empty;
         }
 
         private EnvDTE.Commands GetDteCommands()
@@ -403,13 +404,69 @@ namespace SolutionBrowser
             return dte?.Commands ?? throw new InvalidOperationException("Visual Studio's command service is unavailable.");
         }
 
-        private static string NormalizeShortcut(string value)
+        private static string[] GetNormalizedShortcutStrokes(string value)
         {
             // EnvDTE represents a two-stroke Visual Studio shortcut as
             // "Ctrl+K, Ctrl+C". Normalise each stroke independently so spacing
             // around the chord separator does not affect collision detection.
-            return string.Join(", ", value.Split(',').Select(stroke =>
-                string.Join("+", stroke.Split('+').Select(part => part.Trim().ToLowerInvariant()))));
+            return (value ?? string.Empty).Split(',')
+                .Select(stroke => string.Join("+", stroke.Split('+')
+                    .Select(part => part.Trim().ToLowerInvariant())))
+                .Where(stroke => !string.IsNullOrWhiteSpace(stroke))
+                .ToArray();
+        }
+
+        /// <summary>
+        /// Determines whether two Visual Studio bindings compete for the same
+        /// key sequence. A single-stroke binding on a chord's first stroke fires
+        /// immediately and prevents Visual Studio from waiting for the second
+        /// stroke. Conversely, assigning a single stroke over an existing chord
+        /// prefix breaks that chord. A standalone binding matching only the
+        /// second stroke is not a conflict: while a chord is pending, that key
+        /// is interpreted as the second stroke of the sequence.
+        /// </summary>
+        private static bool AreShortcutBindingsInConflict(
+            string existingShortcut,
+            string requestedShortcut,
+            out string reason)
+        {
+            reason = string.Empty;
+            var existing = GetNormalizedShortcutStrokes(existingShortcut);
+            var requested = GetNormalizedShortcutStrokes(requestedShortcut);
+            if (existing.Length == 0 || requested.Length == 0 ||
+                !string.Equals(existing[0], requested[0], StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (requested.Length == 1)
+            {
+                if (existing.Length == 1)
+                {
+                    reason = "Same single-stroke shortcut";
+                    return true;
+                }
+
+                reason = "Existing chord uses this shortcut as its first stroke";
+                return true;
+            }
+
+            if (existing.Length == 1)
+            {
+                reason = "Existing single-stroke shortcut blocks the chord's first stroke";
+                return true;
+            }
+
+            if (existing.Length == requested.Length &&
+                string.Equals(existing[1], requested[1], StringComparison.Ordinal))
+            {
+                reason = "Same two-stroke chord";
+                return true;
+            }
+
+            // Different chords may share the same first stroke, for example
+            // Ctrl+K, Ctrl+C and Ctrl+K, Ctrl+U.
+            return false;
         }
 
         public IReadOnlyList<string> GetKeyboardScopes()
@@ -437,7 +494,6 @@ namespace SolutionBrowser
         {
             ThreadHelper.ThrowIfNotOnUIThread();
             var conflicts = new List<ShortcutConflict>();
-            var wanted = NormalizeShortcut(shortcut);
             foreach (EnvDTE.Command command in GetDteCommands())
             {
                 if (!(command.Bindings is Array bindings)) continue;
@@ -450,14 +506,16 @@ namespace SolutionBrowser
                     var existingKeys = binding.Substring(split + 2);
                     var scopeMatches = scope.Equals("Global", StringComparison.OrdinalIgnoreCase)
                         || existingScope.Equals(scope, StringComparison.OrdinalIgnoreCase);
-                    if (!scopeMatches || !NormalizeShortcut(existingKeys).Equals(wanted, StringComparison.Ordinal))
+                    if (!scopeMatches)
                         continue;
-                    if (command.Guid == CommandSet.ToString("B") && command.ID == OpenSolutionBrowserCommandId)
+                    if (!AreShortcutBindingsInConflict(existingKeys, shortcut, out var reason))
                         continue;
+
                     conflicts.Add(new ShortcutConflict
                     {
                         CommandName = command.Name ?? "Unknown command",
-                        Binding = binding
+                        Binding = binding,
+                        Reason = reason
                     });
                 }
             }
@@ -480,7 +538,6 @@ namespace SolutionBrowser
             var commands = GetDteCommands();
             if (removeConflicts)
             {
-                var wanted = NormalizeShortcut(shortcut);
                 foreach (EnvDTE.Command command in commands)
                 {
                     if (!(command.Bindings is Array bindings)) continue;
@@ -496,8 +553,7 @@ namespace SolutionBrowser
                             var existingKeys = binding.Substring(split + 2);
                             var scopeMatches = scope.Equals("Global", StringComparison.OrdinalIgnoreCase)
                                 || existingScope.Equals(scope, StringComparison.OrdinalIgnoreCase);
-                            var isOwn = command.Guid == CommandSet.ToString("B") && command.ID == OpenSolutionBrowserCommandId;
-                            if (!isOwn && scopeMatches && NormalizeShortcut(existingKeys) == wanted)
+                            if (scopeMatches && AreShortcutBindingsInConflict(existingKeys, shortcut, out _))
                             {
                                 changed = true;
                                 continue;
