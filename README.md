@@ -1,3 +1,6 @@
+## v0.2.11 changes
+- Fixed Recent Solutions ordering by reading Visual Studio's own `ProjectMruList.Items` collection, which is the ordered collection used by its Recent Projects experience. The shell MRU service and active-instance registry history are compatibility fallbacks.
+
 ## v0.2.10 changes
 - Hardened shortcut removal and assignment: writes are read back and verified, with retries for stale EnvDTE keyboard-binding SAFEARRAY updates.
 - Shortcut removal now identifies and removes exactly the selected scope/binding pair, then verifies that Visual Studio no longer reports it.

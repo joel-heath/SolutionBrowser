@@ -6,6 +6,7 @@ using System.Linq;
 using Microsoft.Win32;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.Shell;
@@ -130,55 +131,214 @@ namespace SolutionBrowser
         }
 
         /// <summary>
-        /// Reads Visual Studio's recent project/solution entries from this instance's
-        /// user registry hive. The Projects MRU category is the list used by the
-        /// Recent Projects experience; values may contain metadata after a '|'.
+        /// Reads Visual Studio's recent project/solution entries in the same order used
+        /// by its Recent Projects experience. Shell MRU and registry data are fallbacks.
         /// </summary>
         public IReadOnlyList<string> GetRecentProjectMruEntries()
         {
             ThreadHelper.ThrowIfNotOnUIThread();
 
             var entries = new List<string>();
+            var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // Read the same ordered collection used by Visual Studio's Recent Projects
+            // experience. This is more accurate than sorting registry value names, and
+            // remains available even when IVsMRUItemsStore.GetMRUItems returns no items.
+            if (TryAppendProjectMruListEntries(entries, seenPaths) && entries.Count > 0)
+            {
+                return entries;
+            }
+
             var categories = new[]
             {
+                // Projects is Visual Studio's primary Recent Projects and Solutions list.
+                // SolutionFiles supplements it for solution entries tracked separately.
                 VSConstants.MruList.Projects,
                 VSConstants.MruList.SolutionFiles
             };
 
+            var mruStore = Package.GetGlobalService(typeof(SVsMRUItemsStore)) as IVsMRUItemsStore;
             foreach (var category in categories)
             {
-                var keyPath = @"MRUItems\" + category.ToString("B") + @"\Items";
-                using (var itemsKey = UserRegistryRoot.OpenSubKey(keyPath))
+                var readFromService = false;
+                if (mruStore != null)
                 {
-                    if (itemsKey == null)
+                    try
+                    {
+                        // GetMRUItems returns items in Visual Studio's own MRU order.
+                        // Do not sort these by registry value name: those names are storage
+                        // slots, not a reliable timestamp or recency rank.
+                        const int maxItems = 2048;
+                        var buffer = new string[maxItems];
+                        var categoryForCall = category;
+                        var fetched = mruStore.GetMRUItems(
+                            ref categoryForCall,
+                            string.Empty,
+                            (uint)buffer.Length,
+                            buffer);
+
+                        var count = (int)Math.Min(fetched, (uint)buffer.Length);
+                        for (var i = 0; i < count; i++)
+                        {
+                            AddRecentMruPath(entries, seenPaths, buffer[i]);
+                        }
+
+                        readFromService = fetched > 0;
+                    }
+                    catch (Exception)
+                    {
+                        // Fall back to the active instance's registry-backed MRU entries.
+                    }
+                }
+
+                if (readFromService)
+                {
+                    continue;
+                }
+
+                AppendRegistryMruEntries(category, entries, seenPaths);
+            }
+
+            return entries;
+        }
+
+        private static readonly Guid ProjectMruListDataSourceId =
+            new Guid("9099AD98-3136-4ACA-A9AC-7EEEAEE51DCA");
+
+        private bool TryAppendProjectMruListEntries(List<string> entries, HashSet<string> seenPaths)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+
+            try
+            {
+                var dataSourceFactory = Package.GetGlobalService(typeof(SVsDataSourceFactory)) as IVsDataSourceFactory;
+                if (dataSourceFactory == null)
+                {
+                    return false;
+                }
+
+                IVsUIDataSource projectMruList;
+                var hr = dataSourceFactory.GetDataSource(ProjectMruListDataSourceId, 1, out projectMruList);
+                if (hr < 0 || projectMruList == null)
+                {
+                    return false;
+                }
+
+                // ProjectMruList is an internal Visual Studio type. Reflection keeps the
+                // extension independent of a compile-time reference to Shell.UI.Internal.
+                var projectMruListType = FindVisualStudioInternalType(
+                    "Microsoft.VisualStudio.PlatformUI.ProjectMruList");
+                var fileSystemMruItemType = FindVisualStudioInternalType(
+                    "Microsoft.VisualStudio.PlatformUI.FileSystemMruItem");
+                if (projectMruListType == null || fileSystemMruItemType == null)
+                {
+                    return false;
+                }
+
+                var itemsProperty = projectMruListType.GetProperty(
+                    "Items", BindingFlags.Public | BindingFlags.Instance);
+                var pathProperty = fileSystemMruItemType.GetProperty(
+                    "Path", BindingFlags.Public | BindingFlags.Instance);
+                if (itemsProperty == null || pathProperty == null)
+                {
+                    return false;
+                }
+
+                var items = itemsProperty.GetValue(projectMruList) as System.Collections.IEnumerable;
+                if (items == null)
+                {
+                    return false;
+                }
+
+                // Stage the results so a reflection failure cannot leave a partial list
+                // ahead of the fallback data.
+                var orderedPaths = new List<string>();
+                var orderedSeenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var item in items)
+                {
+                    if (item == null || !fileSystemMruItemType.IsInstanceOfType(item))
                     {
                         continue;
                     }
 
-                    var valueNames = itemsKey.GetValueNames()
-                        .OrderBy(GetMruPosition)
-                        .ThenBy(name => name, StringComparer.OrdinalIgnoreCase);
+                    var path = Convert.ToString(pathProperty.GetValue(item), CultureInfo.InvariantCulture);
+                    AddRecentMruPath(orderedPaths, orderedSeenPaths, path);
+                }
 
-                    foreach (var valueName in valueNames)
-                    {
-                        var rawValue = Convert.ToString(itemsKey.GetValue(valueName), CultureInfo.InvariantCulture);
-                        if (string.IsNullOrWhiteSpace(rawValue))
-                        {
-                            continue;
-                        }
+                if (orderedPaths.Count == 0)
+                {
+                    return false;
+                }
 
-                        var separator = rawValue.IndexOf('|');
-                        var path = separator >= 0 ? rawValue.Substring(0, separator) : rawValue;
-                        path = path.Trim().Trim('"');
-                        if (!string.IsNullOrWhiteSpace(path))
-                        {
-                            entries.Add(path);
-                        }
-                    }
+                foreach (var path in orderedPaths)
+                {
+                    AddRecentMruPath(entries, seenPaths, path);
+                }
+
+                return true;
+            }
+            catch (Exception)
+            {
+                // Internal shell implementation details can change between VS releases.
+                // The supported MRU service and registry reader below are fallbacks.
+                return false;
+            }
+        }
+
+        private static Type? FindVisualStudioInternalType(string fullName)
+        {
+            var type = Type.GetType(
+                fullName + ", Microsoft.VisualStudio.Shell.UI.Internal",
+                throwOnError: false,
+                ignoreCase: false);
+            if (type != null)
+            {
+                return type;
+            }
+
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                type = assembly.GetType(fullName, throwOnError: false, ignoreCase: false);
+                if (type != null)
+                {
+                    return type;
                 }
             }
 
-            return entries;
+            return null;
+        }
+
+        private void AppendRegistryMruEntries(Guid category, List<string> entries, HashSet<string> seenPaths)
+        {
+            var keyPath = @"MRUItems\" + category.ToString("B") + @"\Items";
+            using (var itemsKey = UserRegistryRoot.OpenSubKey(keyPath))
+            {
+                if (itemsKey == null)
+                {
+                    return;
+                }
+
+                // Registry ordering is only a fallback. The shell MRU service above
+                // supplies the authoritative recency order whenever it is available.
+                var valueNames = itemsKey.GetValueNames()
+                    .OrderBy(GetMruPosition)
+                    .ThenBy(name => name, StringComparer.OrdinalIgnoreCase);
+
+                foreach (var valueName in valueNames)
+                {
+                    var rawValue = Convert.ToString(itemsKey.GetValue(valueName), CultureInfo.InvariantCulture);
+                    AddRecentMruPath(entries, seenPaths, rawValue);
+                }
+            }
+        }
+
+        private static void AddRecentMruPath(List<string> entries, HashSet<string> seenPaths, string? rawValue)
+        {
+            var path = ExtractMruPath(rawValue);
+            if (!string.IsNullOrWhiteSpace(path) && seenPaths.Add(path))
+            {
+                entries.Add(path);
+            }
         }
 
         /// <summary>
