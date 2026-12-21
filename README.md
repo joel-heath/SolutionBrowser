@@ -1,5 +1,11 @@
 # Solution Browser
 
+## v0.2.7 changes
+
+- Removed the redundant “path still available to copy” wording from missing recent entries; the indicator now simply says “File not found”. Existing solutions have no extra availability label.
+- Applied Visual Studio's `ComboBoxStyleKey` and `ComboBoxItemStyleKey` to the shortcut scope selector so it follows the active IDE theme.
+- Replaced the WPF collision `MessageBox` with `VsShellUtilities.PromptYesNo` through `IVsUIShell`, allowing Visual Studio to provide the correctly themed confirmation dialog.
+
 ## v0.2.6 changes
 
 - Added **Remove from Recent** to the Recent Solutions right-click menu. Removal updates Visual Studio's MRU service and cleans matching entries from the active Visual Studio instance's Projects and Solution Files history categories.
@@ -26,7 +32,7 @@
 - Reads the active keyboard bindings for the Solution Browser command from `EnvDTE.Command.Bindings`, using the command set GUID and ID rather than displaying a hardcoded shortcut.
 - Removed the placeholder text about a future shortcut editor. Settings now shows the current binding(s) and the existing Visual Studio Keyboard options location for changing them.
 
-**v0.2.6 (Visual Studio 2026 VSIX)**
+**v0.2.7 (Visual Studio 2026 VSIX)**
 
 A dockable Visual Studio tool window that indexes one or more configured source roots and lists discovered `.sln` and `.slnx` files.
 

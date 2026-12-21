@@ -470,14 +470,20 @@ namespace SolutionBrowser.UI
                 {
                     var details = string.Join(Environment.NewLine, conflicts.Select(conflict =>
                         conflict.CommandName + " (" + conflict.Binding + ")"));
-                    var result = MessageBox.Show(
+                    var uiShell = Package.GetGlobalService(typeof(SVsUIShell)) as IVsUIShell;
+                    if (uiShell == null)
+                    {
+                        throw new InvalidOperationException("Visual Studio's themed dialog service is unavailable.");
+                    }
+
+                    var bindAnyway = VsShellUtilities.PromptYesNo(
                         "This shortcut is already assigned to:" + Environment.NewLine + Environment.NewLine +
                         details + Environment.NewLine + Environment.NewLine +
                         "Bind anyway? The conflicting shortcuts will be removed.",
                         "Keyboard shortcut conflict",
-                        MessageBoxButton.YesNo,
-                        MessageBoxImage.Warning);
-                    if (result != MessageBoxResult.Yes) return;
+                        OLEMSGICON.OLEMSGICON_WARNING,
+                        uiShell);
+                    if (!bindAnyway) return;
                     removeConflicts = true;
                 }
 

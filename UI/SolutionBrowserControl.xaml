@@ -22,6 +22,10 @@
                BasedOn="{StaticResource {x:Static shell:VsResourceKeys.CheckBoxStyleKey}}" />
         <Style TargetType="{x:Type TextBox}"
                BasedOn="{StaticResource {x:Static shell:VsResourceKeys.TextBoxStyleKey}}" />
+        <Style TargetType="{x:Type ComboBox}"
+               BasedOn="{StaticResource {x:Static shell:VsResourceKeys.ComboBoxStyleKey}}" />
+        <Style TargetType="{x:Type ComboBoxItem}"
+               BasedOn="{StaticResource {x:Static shell:VsResourceKeys.ComboBoxItemStyleKey}}" />
         <Style TargetType="{x:Type ListBox}"
                BasedOn="{StaticResource {x:Static shell:VsResourceKeys.ThemedDialogListBoxStyleKey}}" />
         <Style TargetType="{x:Type ListView}"
@@ -256,7 +260,7 @@
                                                TextTrimming="CharacterEllipsis"
                                                ToolTip="{Binding FullPath}"
                                                Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
-                                    <TextBlock Text="File not found · path still available to copy"
+                                    <TextBlock Text="File not found"
                                                FontSize="10"
                                                FontStyle="Italic"
                                                Opacity="0.65"
