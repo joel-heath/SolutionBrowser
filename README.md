@@ -1,9 +1,14 @@
 # Solution Browser
 
+## v0.2.4 changes
+
+- Replaced the tool-window message hook with a temporary low-level Windows keyboard hook (`WH_KEYBOARD_LL`). This intercepts physical key events before Visual Studio's command accelerator and pre-translation pipeline can consume an existing binding.
+- While the capture field has keyboard focus and Visual Studio is the foreground application, all key-down and key-up events are suppressed from Visual Studio and used only to capture the chord. The hook is immediately removed on focus loss, tool-window hide/unload, or capture end.
+- Added an explicit Windows hook installation error message rather than silently leaving capture active when Windows refuses the hook.
+
 ## v0.2.3 changes
 
-- Fixed shortcut capture being pre-empted by Visual Studio command accelerators. The capture field installs a temporary native message hook while it has keyboard focus, consuming key and system-key messages before normal Visual Studio command handling and recording the pressed combination.
-- The hook is removed immediately when keyboard focus leaves the capture field, the tool window is hidden/unloaded, or capture ends, so normal Visual Studio shortcuts resume outside the field.
+- First attempt at preventing Visual Studio accelerator handling during shortcut capture using a temporary tool-window native message hook.
 
 ## v0.2.2 changes
 
@@ -11,7 +16,7 @@
 - Reads the active keyboard bindings for the Solution Browser command from `EnvDTE.Command.Bindings`, using the command set GUID and ID rather than displaying a hardcoded shortcut.
 - Removed the placeholder text about a future shortcut editor. Settings now shows the current binding(s) and the existing Visual Studio Keyboard options location for changing them.
 
-**v0.2.3 (Visual Studio 2026 VSIX)**
+**v0.2.4 (Visual Studio 2026 VSIX)**
 
 A dockable Visual Studio tool window that indexes one or more configured source roots and lists discovered `.sln` and `.slnx` files.
 
@@ -81,7 +86,7 @@ Configured roots and preferences are stored in `%LOCALAPPDATA%\SolutionBrowser\s
 ## Version 0.2.2
 
 - Added in-window keyboard shortcut management.
-- Click the capture field, then press the modifier keys and key together. Visual Studio shortcuts are suspended only while this field has focus; click elsewhere to resume them.
+- Click the capture field, then press the modifier keys and key together. Visual Studio shortcuts are intercepted only while this field has focus; click elsewhere to resume them.
 - Select a Visual Studio keyboard scope (Global by default).
 - Detect conflicting bindings before assignment; Global checks every scope.
 - Confirming a conflict removes the conflicting binding(s) before assigning the shortcut.

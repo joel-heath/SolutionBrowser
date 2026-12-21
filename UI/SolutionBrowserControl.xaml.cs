@@ -4,13 +4,13 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Threading;
 using DTE = EnvDTE.DTE;
 using DiagnosticsProcess = System.Diagnostics.Process;
@@ -36,9 +36,11 @@ namespace SolutionBrowser.UI
         private readonly ObservableCollection<SolutionEntry> _recentSolutions = new ObservableCollection<SolutionEntry>();
         private readonly ObservableCollection<string> _shortcutBindings = new ObservableCollection<string>();
         private string _capturedShortcut = string.Empty;
-        private HwndSource? _shortcutCaptureSource;
+        private IntPtr _shortcutCaptureHook = IntPtr.Zero;
+        private LowLevelKeyboardProc? _shortcutCaptureHookProc;
         private readonly HashSet<int> _shortcutCapturePressedKeys = new HashSet<int>();
         private bool _shortcutCaptureActive;
+        private static readonly uint CurrentProcessId = (uint)DiagnosticsProcess.GetCurrentProcess().Id;
         private readonly ICollectionView _solutionsView;
         private CancellationTokenSource? _scanCancellation;
         private SolutionEntry? _selectedSolution;
@@ -52,6 +54,7 @@ namespace SolutionBrowser.UI
 
         public SolutionBrowserControl()
         {
+            _shortcutCaptureHookProc = ShortcutCaptureKeyboardHook;
             InitializeComponent();
             DataContext = this;
 
@@ -221,18 +224,15 @@ namespace SolutionBrowser.UI
             }
         }
 
-        // Visual Studio can translate a command accelerator before WPF raises
-        // PreviewKeyDown. Hooking the tool window's native message source lets us
-        // consume the raw key messages first while this field owns keyboard focus.
+        // A tool-window WndProc hook is too late for Visual Studio accelerators:
+        // the shell can consume a mapped shortcut during PreTranslateMessage before
+        // the message reaches this HWND. A WH_KEYBOARD_LL hook sees the physical
+        // input before it enters the application's message/accelerator pipeline.
+        private const int WhKeyboardLl = 13;
         private const int WmKeyDown = 0x0100;
         private const int WmKeyUp = 0x0101;
-        private const int WmChar = 0x0102;
-        private const int WmDeadChar = 0x0103;
         private const int WmSysKeyDown = 0x0104;
         private const int WmSysKeyUp = 0x0105;
-        private const int WmSysChar = 0x0106;
-        private const int WmSysDeadChar = 0x0107;
-
         private const int VkShift = 0x10;
         private const int VkControl = 0x11;
         private const int VkMenu = 0x12;
@@ -244,6 +244,36 @@ namespace SolutionBrowser.UI
         private const int VkRMenu = 0xA5;
         private const int VkLWin = 0x5B;
         private const int VkRWin = 0x5C;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct LowLevelKeyboardData
+        {
+            public uint VirtualKey;
+            public uint ScanCode;
+            public uint Flags;
+            public uint Time;
+            public UIntPtr ExtraInfo;
+        }
+
+        private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr SetWindowsHookEx(
+            int idHook, LowLevelKeyboardProc callback, IntPtr moduleHandle, uint threadId);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool UnhookWindowsHookEx(IntPtr hookHandle);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr CallNextHookEx(
+            IntPtr hookHandle, int nCode, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 
         private void ShortcutCaptureTextBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
         {
@@ -260,34 +290,44 @@ namespace SolutionBrowser.UI
             if (_shortcutCaptureActive)
                 return;
 
-            var source = PresentationSource.FromVisual(ShortcutCaptureTextBox) as HwndSource;
-            if (source == null)
-            {
-                StatusText.Text = "Unable to start keyboard capture.";
-                return;
-            }
-
-            _shortcutCaptureSource = source;
             _shortcutCapturePressedKeys.Clear();
             _capturedShortcut = string.Empty;
             _shortcutCaptureActive = true;
-            source.AddHook(ShortcutCaptureWindowHook);
 
-            ShortcutCaptureTextBox.Text = "Press Ctrl, Alt or Shift + a key...";
-            StatusText.Text = "Keyboard shortcuts are temporarily suspended. Click elsewhere to resume.";
+            // The callback is deliberately retained in a field for the entire hook
+            // lifetime so the CLR cannot collect the delegate while Windows holds it.
+            // WH_KEYBOARD_LL is a desktop-wide hook. Supply the module handle for
+            // the assembly containing the callback instead of IntPtr.Zero; Windows
+            // needs this module identity for a global hook registration.
+            var hookModule = Marshal.GetHINSTANCE(typeof(SolutionBrowserControl).Module);
+            _shortcutCaptureHook = SetWindowsHookEx(
+                WhKeyboardLl, _shortcutCaptureHookProc!, hookModule, 0);
+
+            if (_shortcutCaptureHook == IntPtr.Zero)
+            {
+                var error = Marshal.GetLastWin32Error();
+                _shortcutCaptureActive = false;
+                StatusText.Text = "Unable to intercept keyboard input (Windows error " + error + ": " +
+                    new System.ComponentModel.Win32Exception(error).Message + ").";
+                ShortcutCaptureTextBox.Text = "Click to capture a key combination...";
+                return;
+            }
+
+            ShortcutCaptureTextBox.Text = "Press and hold a shortcut...";
+            StatusText.Text = "Keyboard shortcuts are suspended while this field has focus.";
         }
 
         private void StopShortcutCapture()
         {
             var wasActive = _shortcutCaptureActive;
-            if (_shortcutCaptureSource != null)
-            {
-                _shortcutCaptureSource.RemoveHook(ShortcutCaptureWindowHook);
-                _shortcutCaptureSource = null;
-            }
-
             _shortcutCaptureActive = false;
             _shortcutCapturePressedKeys.Clear();
+
+            if (_shortcutCaptureHook != IntPtr.Zero)
+            {
+                UnhookWindowsHookEx(_shortcutCaptureHook);
+                _shortcutCaptureHook = IntPtr.Zero;
+            }
 
             if (ShortcutCaptureTextBox != null && string.IsNullOrEmpty(_capturedShortcut))
                 ShortcutCaptureTextBox.Text = "Click to capture a key combination...";
@@ -296,37 +336,51 @@ namespace SolutionBrowser.UI
                 StatusText.Text = "Shortcut capture ended.";
         }
 
-        private IntPtr ShortcutCaptureWindowHook(
-            IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        private IntPtr ShortcutCaptureKeyboardHook(int nCode, IntPtr wParam, IntPtr lParam)
         {
-            if (!_shortcutCaptureActive)
-                return IntPtr.Zero;
+            if (nCode < 0 || !_shortcutCaptureActive || !IsShortcutCaptureTargetActive())
+                return CallNextHookEx(_shortcutCaptureHook, nCode, wParam, lParam);
 
-            // Consume both normal and system key messages, plus their translated
-            // character messages. This prevents VS command accelerators (including
-            // Alt-based menu accelerators) from firing while the capture box is focused.
+            var message = wParam.ToInt32();
             if (message != WmKeyDown && message != WmKeyUp &&
-                message != WmSysKeyDown && message != WmSysKeyUp &&
-                message != WmChar && message != WmDeadChar &&
-                message != WmSysChar && message != WmSysDeadChar)
+                message != WmSysKeyDown && message != WmSysKeyUp)
             {
-                return IntPtr.Zero;
+                return CallNextHookEx(_shortcutCaptureHook, nCode, wParam, lParam);
             }
+
+            var data = Marshal.PtrToStructure<LowLevelKeyboardData>(lParam);
+            var virtualKey = unchecked((int)data.VirtualKey);
 
             if (message == WmKeyDown || message == WmSysKeyDown)
             {
-                var virtualKey = wParam.ToInt32();
-                _shortcutCapturePressedKeys.Add(virtualKey);
-                if (!IsShortcutModifier(virtualKey))
+                var isFirstKeyDown = _shortcutCapturePressedKeys.Add(virtualKey);
+                if (isFirstKeyDown && !IsShortcutModifier(virtualKey))
                     CaptureShortcutKey(virtualKey);
             }
-            else if (message == WmKeyUp || message == WmSysKeyUp)
+            else
             {
-                _shortcutCapturePressedKeys.Remove(wParam.ToInt32());
+                _shortcutCapturePressedKeys.Remove(virtualKey);
             }
 
-            handled = true;
-            return IntPtr.Zero;
+            // Returning non-zero prevents this key event reaching Visual Studio,
+            // Windows accelerators, menu handling, or the focused WPF control.
+            return new IntPtr(1);
+        }
+
+        private bool IsShortcutCaptureTargetActive()
+        {
+            if (!IsLoaded || !IsVisible || ShortcutCaptureTextBox == null ||
+                !ShortcutCaptureTextBox.IsKeyboardFocused)
+            {
+                return false;
+            }
+
+            var foregroundWindow = GetForegroundWindow();
+            if (foregroundWindow == IntPtr.Zero)
+                return false;
+
+            GetWindowThreadProcessId(foregroundWindow, out var foregroundProcessId);
+            return foregroundProcessId == CurrentProcessId;
         }
 
         private static bool IsShortcutModifier(int virtualKey)
