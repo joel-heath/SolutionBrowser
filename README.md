@@ -1,3 +1,8 @@
+## v0.2.5 changes
+
+- Fixed Windows error 126 when starting keyboard shortcut capture. A real native module handle is now acquired with `LoadLibrary("user32.dll")`; the previous `Marshal.GetHINSTANCE` call on the managed extension assembly could return an invalid sentinel handle.
+- The native module reference remains loaded for the Visual Studio process lifetime while the low-level hook may be used.
+
 # Solution Browser
 
 ## v0.2.4 changes

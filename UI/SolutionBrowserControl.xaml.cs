@@ -37,6 +37,9 @@ namespace SolutionBrowser.UI
         private readonly ObservableCollection<string> _shortcutBindings = new ObservableCollection<string>();
         private string _capturedShortcut = string.Empty;
         private IntPtr _shortcutCaptureHook = IntPtr.Zero;
+        // A real native module handle is required for a desktop-wide low-level hook.
+        // Do not use Marshal.GetHINSTANCE on this managed assembly: it can return -1.
+        private IntPtr _shortcutCaptureModuleHandle = IntPtr.Zero;
         private LowLevelKeyboardProc? _shortcutCaptureHookProc;
         private readonly HashSet<int> _shortcutCapturePressedKeys = new HashSet<int>();
         private bool _shortcutCaptureActive;
@@ -257,6 +260,9 @@ namespace SolutionBrowser.UI
 
         private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
 
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr LoadLibrary(string fileName);
+
         [DllImport("user32.dll", SetLastError = true)]
         private static extern IntPtr SetWindowsHookEx(
             int idHook, LowLevelKeyboardProc callback, IntPtr moduleHandle, uint threadId);
@@ -296,12 +302,28 @@ namespace SolutionBrowser.UI
 
             // The callback is deliberately retained in a field for the entire hook
             // lifetime so the CLR cannot collect the delegate while Windows holds it.
-            // WH_KEYBOARD_LL is a desktop-wide hook. Supply the module handle for
-            // the assembly containing the callback instead of IntPtr.Zero; Windows
-            // needs this module identity for a global hook registration.
-            var hookModule = Marshal.GetHINSTANCE(typeof(SolutionBrowserControl).Module);
+            // Marshal.GetHINSTANCE(managedAssembly.Module) is not a usable native
+            // HINSTANCE on modern .NET and can return -1 (causing error 126).
+            // WH_KEYBOARD_LL callbacks run back on the installing thread; Windows
+            // does not inject this callback into other processes. Load a genuine
+            // native module handle for the desktop-wide hook registration and keep
+            // its reference alive for the lifetime of this Visual Studio process.
+            if (_shortcutCaptureModuleHandle == IntPtr.Zero)
+            {
+                _shortcutCaptureModuleHandle = LoadLibrary("user32.dll");
+                if (_shortcutCaptureModuleHandle == IntPtr.Zero)
+                {
+                    var loadError = Marshal.GetLastWin32Error();
+                    _shortcutCaptureActive = false;
+                    StatusText.Text = "Unable to load the native keyboard hook module (Windows error " +
+                        loadError + ": " + new System.ComponentModel.Win32Exception(loadError).Message + ").";
+                    ShortcutCaptureTextBox.Text = "Click to capture a key combination...";
+                    return;
+                }
+            }
+
             _shortcutCaptureHook = SetWindowsHookEx(
-                WhKeyboardLl, _shortcutCaptureHookProc!, hookModule, 0);
+                WhKeyboardLl, _shortcutCaptureHookProc!, _shortcutCaptureModuleHandle, 0);
 
             if (_shortcutCaptureHook == IntPtr.Zero)
             {
