@@ -558,11 +558,13 @@
                                    FontWeight="SemiBold"
                                    Margin="0,0,0,5"
                                    Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
-                        <TextBlock Text="Current shortcut: Ctrl+Alt+Shift+F5"
+                        <TextBlock x:Name="ShortcutValueText"
+                                   Text="Loading..."
                                    FontSize="11"
                                    FontWeight="SemiBold"
+                                   TextWrapping="Wrap"
                                    Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
-                        <TextBlock Text="To change it, open Tools &gt; Options &gt; Environment &gt; Keyboard and search for Solution Browser."
+                        <TextBlock Text="Change this command's shortcut in Tools &gt; Options &gt; Environment &gt; Keyboard."
                                    Margin="0,4,0,0"
                                    FontSize="10"
                                    TextWrapping="Wrap"

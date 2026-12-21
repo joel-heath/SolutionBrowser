@@ -121,6 +121,10 @@ namespace SolutionBrowser.UI
                 UpdatePlaceholderVisibility();
                 ApplySearchFilter(false);
                 RefreshRecentSolutions();
+                if (_currentPage == PageKind.Settings)
+                {
+                    RefreshShortcutDisplay();
+                }
             }));
         }
 
@@ -167,6 +171,7 @@ namespace SolutionBrowser.UI
             else if (page == PageKind.Settings)
             {
                 StatusText.Text = "Settings are saved automatically";
+                RefreshShortcutDisplay();
             }
         }
 
@@ -181,6 +186,15 @@ namespace SolutionBrowser.UI
         {
             button.FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Normal;
             button.BorderThickness = isSelected ? new Thickness(0, 0, 0, 2) : new Thickness(0);
+        }
+
+        private void RefreshShortcutDisplay()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            var package = SolutionBrowserPackage.Instance;
+            ShortcutValueText.Text = package == null
+                ? "Unavailable"
+                : package.GetOpenCommandBindingsText();
         }
 
         private void RefreshRecentButton_Click(object sender, RoutedEventArgs e)
@@ -202,10 +216,11 @@ namespace SolutionBrowser.UI
 
             try
             {
-                // Use Visual Studio's own solution-file MRU collection, not a parallel
-                // extension-specific history. The list is already ordered most-recent first.
-                var mruStore = Package.GetGlobalService(typeof(SVsMRUItemsStore)) as IVsMRUItemsStore;
-                if (mruStore == null)
+                // Read the active Visual Studio instance's recent project history.
+                // The Projects category contains solution paths as well as project files;
+                // only .sln and .slnx entries are shown here.
+                var package = SolutionBrowserPackage.Instance;
+                if (package == null)
                 {
                     RecentEmptyStateText.Text = "Visual Studio's recent solution history is not available right now.";
                     RecentEmptyStateText.Visibility = Visibility.Visible;
@@ -216,15 +231,10 @@ namespace SolutionBrowser.UI
                     return;
                 }
 
-                var category = VSConstants.MruList.SolutionFiles;
-                var paths = new string[100];
-                var retrievedCount = mruStore.GetMRUItems(ref category, string.Empty, (uint)paths.Length, paths);
-                var itemCount = (int)Math.Min((uint)paths.Length, retrievedCount);
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-                for (var index = 0; index < itemCount; index++)
+                foreach (var storedPath in package.GetRecentProjectMruEntries())
                 {
-                    var fullPath = NormalizeRecentSolutionPath(paths[index]);
+                    var fullPath = NormalizeRecentSolutionPath(storedPath);
                     if (string.IsNullOrWhiteSpace(fullPath) || !seen.Add(fullPath) || !File.Exists(fullPath))
                     {
                         continue;
@@ -246,7 +256,7 @@ namespace SolutionBrowser.UI
                     _recentSolutions.Add(new SolutionEntry(fullPath, directory));
                 }
 
-                RecentEmptyStateText.Text = "No recent solutions were found in Visual Studio's history. Open a solution to see it here.";
+                RecentEmptyStateText.Text = "No recent solutions were found in Visual Studio's recent project history. Open a solution to see it here.";
                 RecentEmptyStateText.Visibility = _recentSolutions.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
                 if (_currentPage == PageKind.RecentSolutions)
                 {

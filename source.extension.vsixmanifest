@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Id="SolutionBrowser.9E6A854C-97D5-4A7A-97E3-09C4B5B57AC0" Version="0.2.0.0" Language="en-US" Publisher="Local build" />
+    <Identity Id="SolutionBrowser.9E6A854C-97D5-4A7A-97E3-09C4B5B57AC0" Version="0.2.1.0" Language="en-US" Publisher="Local build" />
     <DisplayName>Solution Browser</DisplayName>
     <Description xml:space="preserve">Open recent solutions, browse configured source roots for .sln and .slnx files, and manage startup and display settings.</Description>
     <Tags>solutions;recent solutions;solution browser;launcher;search</Tags>
