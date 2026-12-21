@@ -599,7 +599,6 @@
                                                 Content="Remove"
                                                 Padding="6,2"
                                                 Margin="6,0,0,0"
-                                                Tag="{Binding}"
                                                 Click="RemoveShortcutButton_Click" />
                                         <TextBlock Text="{Binding}"
                                                    VerticalAlignment="Center"

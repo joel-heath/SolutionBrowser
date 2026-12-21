@@ -1,3 +1,8 @@
+## v0.2.10 changes
+- Hardened shortcut removal and assignment: writes are read back and verified, with retries for stale EnvDTE keyboard-binding SAFEARRAY updates.
+- Shortcut removal now identifies and removes exactly the selected scope/binding pair, then verifies that Visual Studio no longer reports it.
+- The remove button resolves its immutable binding from the row data context and refreshes the list if Visual Studio rejects a change.
+
 # Solution Browser
 
 ## v0.2.8 changes

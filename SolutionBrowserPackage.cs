@@ -522,14 +522,87 @@ namespace SolutionBrowser
             return conflicts;
         }
 
+        private static List<string> ReadCommandBindings(EnvDTE.Command command)
+        {
+            var bindings = command.Bindings as Array;
+            if (bindings == null)
+            {
+                return new List<string>();
+            }
+
+            return bindings.Cast<object>()
+                .Select(item => Convert.ToString(item, CultureInfo.InvariantCulture) ?? string.Empty)
+                .Where(item => !string.IsNullOrWhiteSpace(item))
+                .ToList();
+        }
+
+        private static bool BindingSetsEqual(IReadOnlyList<string> actual, IReadOnlyList<string> expected)
+        {
+            if (actual.Count != expected.Count)
+            {
+                return false;
+            }
+
+            // Compare as a multiset rather than by order. Visual Studio may
+            // normalise/reorder a command's SAFEARRAY when it is written back.
+            var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var binding in expected)
+            {
+                counts.TryGetValue(binding, out var count);
+                counts[binding] = count + 1;
+            }
+
+            foreach (var binding in actual)
+            {
+                if (!counts.TryGetValue(binding, out var count) || count == 0)
+                {
+                    return false;
+                }
+
+                if (count == 1)
+                {
+                    counts.Remove(binding);
+                }
+                else
+                {
+                    counts[binding] = count - 1;
+                }
+            }
+
+            return counts.Count == 0;
+        }
+
+        private static void WriteCommandBindingsAndVerify(EnvDTE.Command command, IReadOnlyList<string> desiredBindings)
+        {
+            // EnvDTE.Command.Bindings is a SAFEARRAY property. Some Visual Studio
+            // commands retain stale entries after a write, particularly while
+            // removing bindings. Read the property back and reapply the exact
+            // desired array when Visual Studio has not accepted the first write.
+            List<string> actual = new List<string>();
+
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                // Supply a fresh SAFEARRAY on every attempt in case COM has
+                // modified the array passed to the previous setter call.
+                command.Bindings = desiredBindings.Cast<object>().ToArray();
+                actual = ReadCommandBindings(command);
+                if (BindingSetsEqual(actual, desiredBindings))
+                {
+                    return;
+                }
+            }
+
+            throw new InvalidOperationException(
+                "Visual Studio did not apply the requested keyboard binding change. " +
+                "The existing shortcuts have been left as reported by Visual Studio: " +
+                string.Join(", ", actual));
+        }
+
         public IReadOnlyList<string> GetOpenCommandBindings()
         {
             ThreadHelper.ThrowIfNotOnUIThread();
             var command = GetDteCommands().Item(CommandSet.ToString("B"), OpenSolutionBrowserCommandId);
-            if (!(command.Bindings is Array bindings)) return new List<string>();
-            return bindings.Cast<object>()
-                .Select(item => Convert.ToString(item, CultureInfo.InvariantCulture) ?? string.Empty)
-                .Where(item => !string.IsNullOrWhiteSpace(item)).ToList();
+            return ReadCommandBindings(command);
         }
 
         public void AddOpenCommandBinding(string scope, string shortcut, bool removeConflicts)
@@ -561,7 +634,14 @@ namespace SolutionBrowser
                         }
                         retained.Add(item);
                     }
-                    if (changed) command.Bindings = retained.ToArray();
+                    if (changed)
+                    {
+                        var retainedBindings = retained
+                            .Select(item => Convert.ToString(item, CultureInfo.InvariantCulture) ?? string.Empty)
+                            .Where(item => !string.IsNullOrWhiteSpace(item))
+                            .ToList();
+                        WriteCommandBindingsAndVerify(command, retainedBindings);
+                    }
                 }
             }
 
@@ -569,20 +649,50 @@ namespace SolutionBrowser
             var current = target.Bindings as Array;
             var updated = current == null ? new List<object>() : current.Cast<object>().ToList();
             var newBinding = scope + "::" + shortcut;
-            if (!updated.Any(item => string.Equals(Convert.ToString(item, CultureInfo.InvariantCulture), newBinding, StringComparison.OrdinalIgnoreCase)))
-                updated.Add(newBinding);
-            target.Bindings = updated.ToArray();
+            var currentBindings = updated
+                .Select(item => Convert.ToString(item, CultureInfo.InvariantCulture) ?? string.Empty)
+                .Where(item => !string.IsNullOrWhiteSpace(item))
+                .ToList();
+            if (!currentBindings.Any(item => string.Equals(item, newBinding, StringComparison.OrdinalIgnoreCase)))
+            {
+                currentBindings.Add(newBinding);
+            }
+            WriteCommandBindingsAndVerify(target, currentBindings);
         }
 
         public void RemoveOpenCommandBinding(string bindingToRemove)
         {
             ThreadHelper.ThrowIfNotOnUIThread();
+            if (string.IsNullOrWhiteSpace(bindingToRemove))
+            {
+                return;
+            }
+
             var command = GetDteCommands().Item(CommandSet.ToString("B"), OpenSolutionBrowserCommandId);
-            var current = command.Bindings as Array;
-            if (current == null) return;
-            command.Bindings = current.Cast<object>()
-                .Where(item => !string.Equals(Convert.ToString(item, CultureInfo.InvariantCulture), bindingToRemove, StringComparison.OrdinalIgnoreCase))
-                .ToArray();
+            var current = ReadCommandBindings(command);
+            var matchingIndex = current.FindIndex(item =>
+                string.Equals(item, bindingToRemove, StringComparison.OrdinalIgnoreCase));
+
+            if (matchingIndex < 0)
+            {
+                throw new InvalidOperationException(
+                    "The selected shortcut is no longer assigned. Refresh the shortcut list and try again.");
+            }
+
+            // Remove exactly the selected binding, not every binding that may
+            // happen to share a key sequence in another scope.
+            current.RemoveAt(matchingIndex);
+            WriteCommandBindingsAndVerify(command, current);
+
+            // Verify the selected binding is genuinely gone before returning to
+            // the UI. This avoids displaying a successful removal when EnvDTE
+            // has only reordered or retained its previous SAFEARRAY contents.
+            var remaining = ReadCommandBindings(command);
+            if (!BindingSetsEqual(remaining, current))
+            {
+                throw new InvalidOperationException(
+                    "Visual Studio's reported shortcuts changed unexpectedly during removal.");
+            }
         }
 
         private void ShowSolutionBrowser(object sender, EventArgs e)

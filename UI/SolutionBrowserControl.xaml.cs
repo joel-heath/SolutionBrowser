@@ -530,15 +530,25 @@ namespace SolutionBrowser.UI
         private void RemoveShortcutButton_Click(object sender, RoutedEventArgs e)
         {
             ThreadHelper.ThrowIfNotOnUIThread();
-            if (!(sender is Button button) || !(button.Tag is string binding)) return;
+            if (!(sender is Button button)) return;
+
+            // Each row's string is immutable and is also its DataContext. Read
+            // the row identity from the data context rather than relying on a
+            // Tag value that can become stale when the ItemsControl is rebuilt.
+            var binding = button.DataContext as string ?? button.Tag as string;
+            if (string.IsNullOrWhiteSpace(binding)) return;
+
             try
             {
-                SolutionBrowserPackage.Instance?.RemoveOpenCommandBinding(binding);
+                var package = SolutionBrowserPackage.Instance ??
+                    throw new InvalidOperationException("The Solution Browser package is unavailable.");
+                package.RemoveOpenCommandBinding(binding);
                 RefreshShortcutDisplay();
                 StatusText.Text = "Shortcut removed.";
             }
             catch (Exception ex)
             {
+                RefreshShortcutDisplay();
                 MessageBox.Show("Visual Studio could not remove the keyboard shortcut." +
                     Environment.NewLine + Environment.NewLine + ex.Message,
                     "Unable to remove shortcut", MessageBoxButton.OK, MessageBoxImage.Error);
