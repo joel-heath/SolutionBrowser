@@ -235,6 +235,142 @@ namespace SolutionBrowser
             }
         }
 
+
+        public sealed class ShortcutConflict
+        {
+            public string CommandName { get; set; } = string.Empty;
+            public string Binding { get; set; } = string.Empty;
+        }
+
+        private EnvDTE.Commands GetDteCommands()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            var dte = Package.GetGlobalService(typeof(SDTE)) as DTE;
+            return dte?.Commands ?? throw new InvalidOperationException("Visual Studio's command service is unavailable.");
+        }
+
+        private static string NormalizeShortcut(string value)
+        {
+            return string.Join("+", value.Split('+').Select(part => part.Trim().ToLowerInvariant()));
+        }
+
+        public IReadOnlyList<string> GetKeyboardScopes()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            var scopes = new SortedSet<string>(StringComparer.OrdinalIgnoreCase) { "Global" };
+            try
+            {
+                foreach (EnvDTE.Command command in GetDteCommands())
+                {
+                    if (!(command.Bindings is Array bindings)) continue;
+                    foreach (var item in bindings)
+                    {
+                        var text = Convert.ToString(item, CultureInfo.InvariantCulture) ?? string.Empty;
+                        var split = text.IndexOf("::", StringComparison.Ordinal);
+                        if (split > 0) scopes.Add(text.Substring(0, split));
+                    }
+                }
+            }
+            catch { }
+            return scopes.ToList();
+        }
+
+        public IReadOnlyList<ShortcutConflict> FindShortcutConflicts(string scope, string shortcut)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            var conflicts = new List<ShortcutConflict>();
+            var wanted = NormalizeShortcut(shortcut);
+            foreach (EnvDTE.Command command in GetDteCommands())
+            {
+                if (!(command.Bindings is Array bindings)) continue;
+                foreach (var item in bindings)
+                {
+                    var binding = Convert.ToString(item, CultureInfo.InvariantCulture) ?? string.Empty;
+                    var split = binding.IndexOf("::", StringComparison.Ordinal);
+                    if (split < 0) continue;
+                    var existingScope = binding.Substring(0, split);
+                    var existingKeys = binding.Substring(split + 2);
+                    var scopeMatches = scope.Equals("Global", StringComparison.OrdinalIgnoreCase)
+                        || existingScope.Equals(scope, StringComparison.OrdinalIgnoreCase);
+                    if (!scopeMatches || !NormalizeShortcut(existingKeys).Equals(wanted, StringComparison.Ordinal))
+                        continue;
+                    if (command.Guid == CommandSet.ToString("B") && command.ID == OpenSolutionBrowserCommandId)
+                        continue;
+                    conflicts.Add(new ShortcutConflict
+                    {
+                        CommandName = command.Name ?? "Unknown command",
+                        Binding = binding
+                    });
+                }
+            }
+            return conflicts;
+        }
+
+        public IReadOnlyList<string> GetOpenCommandBindings()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            var command = GetDteCommands().Item(CommandSet.ToString("B"), OpenSolutionBrowserCommandId);
+            if (!(command.Bindings is Array bindings)) return new List<string>();
+            return bindings.Cast<object>()
+                .Select(item => Convert.ToString(item, CultureInfo.InvariantCulture) ?? string.Empty)
+                .Where(item => !string.IsNullOrWhiteSpace(item)).ToList();
+        }
+
+        public void AddOpenCommandBinding(string scope, string shortcut, bool removeConflicts)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            var commands = GetDteCommands();
+            if (removeConflicts)
+            {
+                var wanted = NormalizeShortcut(shortcut);
+                foreach (EnvDTE.Command command in commands)
+                {
+                    if (!(command.Bindings is Array bindings)) continue;
+                    var retained = new List<object>();
+                    var changed = false;
+                    foreach (var item in bindings)
+                    {
+                        var binding = Convert.ToString(item, CultureInfo.InvariantCulture) ?? string.Empty;
+                        var split = binding.IndexOf("::", StringComparison.Ordinal);
+                        if (split >= 0)
+                        {
+                            var existingScope = binding.Substring(0, split);
+                            var existingKeys = binding.Substring(split + 2);
+                            var scopeMatches = scope.Equals("Global", StringComparison.OrdinalIgnoreCase)
+                                || existingScope.Equals(scope, StringComparison.OrdinalIgnoreCase);
+                            var isOwn = command.Guid == CommandSet.ToString("B") && command.ID == OpenSolutionBrowserCommandId;
+                            if (!isOwn && scopeMatches && NormalizeShortcut(existingKeys) == wanted)
+                            {
+                                changed = true;
+                                continue;
+                            }
+                        }
+                        retained.Add(item);
+                    }
+                    if (changed) command.Bindings = retained.ToArray();
+                }
+            }
+
+            var target = commands.Item(CommandSet.ToString("B"), OpenSolutionBrowserCommandId);
+            var current = target.Bindings as Array;
+            var updated = current == null ? new List<object>() : current.Cast<object>().ToList();
+            var newBinding = scope + "::" + shortcut;
+            if (!updated.Any(item => string.Equals(Convert.ToString(item, CultureInfo.InvariantCulture), newBinding, StringComparison.OrdinalIgnoreCase)))
+                updated.Add(newBinding);
+            target.Bindings = updated.ToArray();
+        }
+
+        public void RemoveOpenCommandBinding(string bindingToRemove)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            var command = GetDteCommands().Item(CommandSet.ToString("B"), OpenSolutionBrowserCommandId);
+            var current = command.Bindings as Array;
+            if (current == null) return;
+            command.Bindings = current.Cast<object>()
+                .Where(item => !string.Equals(Convert.ToString(item, CultureInfo.InvariantCulture), bindingToRemove, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+        }
+
         private void ShowSolutionBrowser(object sender, EventArgs e)
         {
             ThreadHelper.ThrowIfNotOnUIThread();

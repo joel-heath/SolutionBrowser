@@ -1,22 +1,22 @@
 # Solution Browser
 
-## v0.2.1 changes
+## v0.2.2 changes
 
 - Fixed Recent Solutions history lookup. It now reads the current Visual Studio instance's registry-backed MRU categories through `UserRegistryRoot`, checking both Recent Projects and solution-file history, then showing existing `.sln` and `.slnx` entries in recent-first order.
 - Reads the active keyboard bindings for the Solution Browser command from `EnvDTE.Command.Bindings`, using the command set GUID and ID rather than displaying a hardcoded shortcut.
 - Removed the placeholder text about a future shortcut editor. Settings now shows the current binding(s) and the existing Visual Studio Keyboard options location for changing them.
 
-**v0.2.1 (Visual Studio 2026 VSIX)**
+**v0.2.2 (Visual Studio 2026 VSIX)**
 
 A dockable Visual Studio tool window that indexes one or more configured source roots and lists discovered `.sln` and `.slnx` files.
 
 ## v0.2.0 changes
 
 - Added a three-page interface: **Recent Solutions**, **Solution Browser**, and **Settings**.
-- The first Recent Solutions implementation queried `IVsMRUItemsStore`; v0.2.1 replaces this with a direct read of the active instance's `MRUItems` registry store after the service returned no entries in some environments.
+- The first Recent Solutions implementation queried `IVsMRUItemsStore`; v0.2.2 replaces this with a direct read of the active instance's `MRUItems` registry store after the service returned no entries in some environments.
 - Recent entries can be opened in the current or a new Visual Studio instance, or copied via the context menu. Missing files are omitted.
 - Moved startup behaviour, configured source roots, and folder-display preference into Settings. These settings continue to save automatically.
-- Added the initial keyboard-shortcut information section; v0.2.1 replaces its static text with the command's actual Visual Studio bindings.
+- Added the initial keyboard-shortcut information section; v0.2.2 replaces its static text with the command's actual Visual Studio bindings.
 - Recent Solutions is the initial page when the tool window opens.
 
 ## v0.1.18 changes
@@ -71,3 +71,13 @@ The scanner skips `.git`, `.vs`, `.idea`, `bin`, `obj`, and `node_modules` direc
 6. For normal use, locate the generated `SolutionBrowser.vsix` in the build output and install it.
 
 Configured roots and preferences are stored in `%LOCALAPPDATA%\SolutionBrowser\settings.xml`.
+
+
+## Version 0.2.2
+
+- Added in-window keyboard shortcut management.
+- Capture a shortcut by pressing its modifier keys and key together.
+- Select a Visual Studio keyboard scope (Global by default).
+- Detect conflicting bindings before assignment; Global checks every scope.
+- Confirming a conflict removes the conflicting binding(s) before assigning the shortcut.
+- Existing Solution Browser bindings can be removed individually.

@@ -11,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
+using System.Collections.Generic;
 using DTE = EnvDTE.DTE;
 using DiagnosticsProcess = System.Diagnostics.Process;
 using DiagnosticsProcessStartInfo = System.Diagnostics.ProcessStartInfo;
@@ -33,6 +34,8 @@ namespace SolutionBrowser.UI
 
         private readonly ObservableCollection<SolutionEntry> _solutions = new ObservableCollection<SolutionEntry>();
         private readonly ObservableCollection<SolutionEntry> _recentSolutions = new ObservableCollection<SolutionEntry>();
+        private readonly ObservableCollection<string> _shortcutBindings = new ObservableCollection<string>();
+        private string _capturedShortcut = string.Empty;
         private readonly ICollectionView _solutionsView;
         private CancellationTokenSource? _scanCancellation;
         private SolutionEntry? _selectedSolution;
@@ -53,6 +56,7 @@ namespace SolutionBrowser.UI
             _solutionsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(SolutionEntry.GroupLabel)));
             SolutionsList.ItemsSource = _solutionsView;
             RecentSolutionsList.ItemsSource = _recentSolutions;
+            ShortcutBindingsList.ItemsSource = _shortcutBindings;
 
             var settings = SettingsStore.Load();
             foreach (var root in settings.Roots.Where(path => !string.IsNullOrWhiteSpace(path)))
@@ -191,10 +195,121 @@ namespace SolutionBrowser.UI
         private void RefreshShortcutDisplay()
         {
             ThreadHelper.ThrowIfNotOnUIThread();
+            try
+            {
+                var package = SolutionBrowserPackage.Instance;
+                if (package == null) return;
+                _shortcutBindings.Clear();
+                foreach (var binding in package.GetOpenCommandBindings())
+                    _shortcutBindings.Add(binding);
+                ShortcutEmptyText.Visibility = _shortcutBindings.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+                var selectedScope = ShortcutScopeComboBox.SelectedItem as string;
+                ShortcutScopeComboBox.ItemsSource = package.GetKeyboardScopes();
+                ShortcutScopeComboBox.SelectedItem = selectedScope != null &&
+                    ((IEnumerable<string>)ShortcutScopeComboBox.ItemsSource).Contains(selectedScope, StringComparer.OrdinalIgnoreCase)
+                    ? selectedScope : "Global";
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "Unable to read keyboard bindings: " + ex.Message;
+            }
+        }
+
+        private void ShortcutCaptureTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            e.Handled = true;
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key == Key.LeftCtrl || key == Key.RightCtrl ||
+                key == Key.LeftAlt || key == Key.RightAlt ||
+                key == Key.LeftShift || key == Key.RightShift ||
+                key == Key.LWin || key == Key.RWin)
+                return;
+
+            var modifiers = Keyboard.Modifiers;
+            var parts = new List<string>();
+            if ((modifiers & ModifierKeys.Control) != 0) parts.Add("Ctrl");
+            if ((modifiers & ModifierKeys.Alt) != 0) parts.Add("Alt");
+            if ((modifiers & ModifierKeys.Shift) != 0) parts.Add("Shift");
+            if (parts.Count == 0)
+            {
+                ShortcutCaptureTextBox.Text = "Hold Ctrl, Alt or Shift with a key";
+                _capturedShortcut = string.Empty;
+                return;
+            }
+
+            var keyName = (int)key >= (int)Key.D0 && (int)key <= (int)Key.D9
+                ? ((int)key - (int)Key.D0).ToString()
+                : key.ToString();
+            if (keyName.Length == 1) keyName = keyName.ToUpperInvariant();
+            parts.Add(keyName);
+            _capturedShortcut = string.Join("+", parts);
+            ShortcutCaptureTextBox.Text = _capturedShortcut;
+        }
+
+        private void AddShortcutButton_Click(object sender, RoutedEventArgs e)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (string.IsNullOrWhiteSpace(_capturedShortcut))
+            {
+                StatusText.Text = "Press a key combination first.";
+                ShortcutCaptureTextBox.Focus();
+                return;
+            }
+
+            var scope = ShortcutScopeComboBox.SelectedItem as string ?? "Global";
             var package = SolutionBrowserPackage.Instance;
-            ShortcutValueText.Text = package == null
-                ? "Unavailable"
-                : package.GetOpenCommandBindingsText();
+            if (package == null) return;
+
+            try
+            {
+                var conflicts = package.FindShortcutConflicts(scope, _capturedShortcut);
+                var removeConflicts = false;
+                if (conflicts.Count > 0)
+                {
+                    var details = string.Join(Environment.NewLine, conflicts.Select(conflict =>
+                        conflict.CommandName + " (" + conflict.Binding + ")"));
+                    var result = MessageBox.Show(
+                        "This shortcut is already assigned to:" + Environment.NewLine + Environment.NewLine +
+                        details + Environment.NewLine + Environment.NewLine +
+                        "Bind anyway? The conflicting shortcuts will be removed.",
+                        "Keyboard shortcut conflict",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Warning);
+                    if (result != MessageBoxResult.Yes) return;
+                    removeConflicts = true;
+                }
+
+                package.AddOpenCommandBinding(scope, _capturedShortcut, removeConflicts);
+                _capturedShortcut = string.Empty;
+                ShortcutCaptureTextBox.Text = "Press a key combination...";
+                RefreshShortcutDisplay();
+                StatusText.Text = "Shortcut added.";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Visual Studio could not update the keyboard shortcut." +
+                    Environment.NewLine + Environment.NewLine + ex.Message,
+                    "Unable to assign shortcut", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void RemoveShortcutButton_Click(object sender, RoutedEventArgs e)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (!(sender is Button button) || !(button.Tag is string binding)) return;
+            try
+            {
+                SolutionBrowserPackage.Instance?.RemoveOpenCommandBinding(binding);
+                RefreshShortcutDisplay();
+                StatusText.Text = "Shortcut removed.";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Visual Studio could not remove the keyboard shortcut." +
+                    Environment.NewLine + Environment.NewLine + ex.Message,
+                    "Unable to remove shortcut", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private void RefreshRecentButton_Click(object sender, RoutedEventArgs e)

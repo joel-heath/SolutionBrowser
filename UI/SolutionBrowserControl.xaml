@@ -553,19 +553,61 @@
                         BorderThickness="1"
                         BorderBrush="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowBorderBrushKey}}">
                     <StackPanel>
-                        <TextBlock Text="Keyboard shortcut"
+                        <TextBlock Text="Keyboard shortcuts"
                                    FontSize="12"
                                    FontWeight="SemiBold"
-                                   Margin="0,0,0,5"
+                                   Margin="0,0,0,7"
                                    Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
-                        <TextBlock x:Name="ShortcutValueText"
-                                   Text="Loading..."
-                                   FontSize="11"
-                                   FontWeight="SemiBold"
-                                   TextWrapping="Wrap"
+                        <ItemsControl x:Name="ShortcutBindingsList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,2">
+                                        <Button DockPanel.Dock="Right"
+                                                Content="Remove"
+                                                Padding="6,2"
+                                                Margin="6,0,0,0"
+                                                Tag="{Binding}"
+                                                Click="RemoveShortcutButton_Click" />
+                                        <TextBlock Text="{Binding}"
+                                                   VerticalAlignment="Center"
+                                                   TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock x:Name="ShortcutEmptyText"
+                                   Text="No shortcuts assigned."
+                                   FontSize="10"
+                                   Opacity="0.7"
+                                   Margin="0,3,0,7"
                                    Foreground="{DynamicResource {x:Static platformUi:EnvironmentColors.ToolWindowTextBrushKey}}" />
-                        <TextBlock Text="Change this command's shortcut in Tools &gt; Options &gt; Environment &gt; Keyboard."
-                                   Margin="0,4,0,0"
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="150" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="ShortcutCaptureTextBox"
+                                     Grid.Column="0"
+                                     Height="28"
+                                     Margin="0,0,6,0"
+                                     VerticalContentAlignment="Center"
+                                     IsReadOnly="True"
+                                     ToolTip="Focus this field and press the complete key combination"
+                                     PreviewKeyDown="ShortcutCaptureTextBox_PreviewKeyDown"
+                                     Text="Press a key combination..." />
+                            <ComboBox x:Name="ShortcutScopeComboBox"
+                                      Grid.Column="1"
+                                      Height="28"
+                                      SelectedIndex="0" />
+                        </Grid>
+                        <Button Content="Add shortcut"
+                                HorizontalAlignment="Left"
+                                Padding="9,4"
+                                Margin="0,7,0,0"
+                                Click="AddShortcutButton_Click" />
+                        <TextBlock Text="Global shortcuts are checked against bindings in every Visual Studio scope."
+                                   Margin="0,6,0,0"
                                    FontSize="10"
                                    TextWrapping="Wrap"
                                    Opacity="0.7"
