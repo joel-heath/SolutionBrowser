@@ -593,9 +593,12 @@
                                      Margin="0,0,6,0"
                                      VerticalContentAlignment="Center"
                                      IsReadOnly="True"
-                                     ToolTip="Focus this field and press the complete key combination"
-                                     PreviewKeyDown="ShortcutCaptureTextBox_PreviewKeyDown"
-                                     Text="Press a key combination..." />
+                                     Focusable="True"
+                                     IsTabStop="True"
+                                     ToolTip="Click here to capture a shortcut. Visual Studio keyboard shortcuts are temporarily suspended until focus leaves this field."
+                                     GotKeyboardFocus="ShortcutCaptureTextBox_GotKeyboardFocus"
+                                     LostKeyboardFocus="ShortcutCaptureTextBox_LostKeyboardFocus"
+                                     Text="Click to capture a key combination..." />
                             <ComboBox x:Name="ShortcutScopeComboBox"
                                       Grid.Column="1"
                                       Height="28"

@@ -10,8 +10,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
-using System.Collections.Generic;
 using DTE = EnvDTE.DTE;
 using DiagnosticsProcess = System.Diagnostics.Process;
 using DiagnosticsProcessStartInfo = System.Diagnostics.ProcessStartInfo;
@@ -36,6 +36,9 @@ namespace SolutionBrowser.UI
         private readonly ObservableCollection<SolutionEntry> _recentSolutions = new ObservableCollection<SolutionEntry>();
         private readonly ObservableCollection<string> _shortcutBindings = new ObservableCollection<string>();
         private string _capturedShortcut = string.Empty;
+        private HwndSource? _shortcutCaptureSource;
+        private readonly HashSet<int> _shortcutCapturePressedKeys = new HashSet<int>();
+        private bool _shortcutCaptureActive;
         private readonly ICollectionView _solutionsView;
         private CancellationTokenSource? _scanCancellation;
         private SolutionEntry? _selectedSolution;
@@ -101,6 +104,7 @@ namespace SolutionBrowser.UI
 
         private void Control_Unloaded(object sender, RoutedEventArgs e)
         {
+            StopShortcutCapture();
             _scanCancellation?.Cancel();
         }
 
@@ -108,6 +112,7 @@ namespace SolutionBrowser.UI
         {
             if (!(e.NewValue is bool isVisible) || !isVisible)
             {
+                StopShortcutCapture();
                 return;
             }
 
@@ -216,35 +221,155 @@ namespace SolutionBrowser.UI
             }
         }
 
-        private void ShortcutCaptureTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
+        // Visual Studio can translate a command accelerator before WPF raises
+        // PreviewKeyDown. Hooking the tool window's native message source lets us
+        // consume the raw key messages first while this field owns keyboard focus.
+        private const int WmKeyDown = 0x0100;
+        private const int WmKeyUp = 0x0101;
+        private const int WmChar = 0x0102;
+        private const int WmDeadChar = 0x0103;
+        private const int WmSysKeyDown = 0x0104;
+        private const int WmSysKeyUp = 0x0105;
+        private const int WmSysChar = 0x0106;
+        private const int WmSysDeadChar = 0x0107;
+
+        private const int VkShift = 0x10;
+        private const int VkControl = 0x11;
+        private const int VkMenu = 0x12;
+        private const int VkLShift = 0xA0;
+        private const int VkRShift = 0xA1;
+        private const int VkLControl = 0xA2;
+        private const int VkRControl = 0xA3;
+        private const int VkLMenu = 0xA4;
+        private const int VkRMenu = 0xA5;
+        private const int VkLWin = 0x5B;
+        private const int VkRWin = 0x5C;
+
+        private void ShortcutCaptureTextBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
         {
-            e.Handled = true;
-            var key = e.Key == Key.System ? e.SystemKey : e.Key;
-            if (key == Key.LeftCtrl || key == Key.RightCtrl ||
-                key == Key.LeftAlt || key == Key.RightAlt ||
-                key == Key.LeftShift || key == Key.RightShift ||
-                key == Key.LWin || key == Key.RWin)
+            StartShortcutCapture();
+        }
+
+        private void ShortcutCaptureTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            StopShortcutCapture();
+        }
+
+        private void StartShortcutCapture()
+        {
+            if (_shortcutCaptureActive)
                 return;
 
-            var modifiers = Keyboard.Modifiers;
-            var parts = new List<string>();
-            if ((modifiers & ModifierKeys.Control) != 0) parts.Add("Ctrl");
-            if ((modifiers & ModifierKeys.Alt) != 0) parts.Add("Alt");
-            if ((modifiers & ModifierKeys.Shift) != 0) parts.Add("Shift");
-            if (parts.Count == 0)
+            var source = PresentationSource.FromVisual(ShortcutCaptureTextBox) as HwndSource;
+            if (source == null)
             {
-                ShortcutCaptureTextBox.Text = "Hold Ctrl, Alt or Shift with a key";
-                _capturedShortcut = string.Empty;
+                StatusText.Text = "Unable to start keyboard capture.";
                 return;
             }
 
+            _shortcutCaptureSource = source;
+            _shortcutCapturePressedKeys.Clear();
+            _capturedShortcut = string.Empty;
+            _shortcutCaptureActive = true;
+            source.AddHook(ShortcutCaptureWindowHook);
+
+            ShortcutCaptureTextBox.Text = "Press Ctrl, Alt or Shift + a key...";
+            StatusText.Text = "Keyboard shortcuts are temporarily suspended. Click elsewhere to resume.";
+        }
+
+        private void StopShortcutCapture()
+        {
+            var wasActive = _shortcutCaptureActive;
+            if (_shortcutCaptureSource != null)
+            {
+                _shortcutCaptureSource.RemoveHook(ShortcutCaptureWindowHook);
+                _shortcutCaptureSource = null;
+            }
+
+            _shortcutCaptureActive = false;
+            _shortcutCapturePressedKeys.Clear();
+
+            if (ShortcutCaptureTextBox != null && string.IsNullOrEmpty(_capturedShortcut))
+                ShortcutCaptureTextBox.Text = "Click to capture a key combination...";
+
+            if (wasActive && IsVisible && _currentPage == PageKind.Settings)
+                StatusText.Text = "Shortcut capture ended.";
+        }
+
+        private IntPtr ShortcutCaptureWindowHook(
+            IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (!_shortcutCaptureActive)
+                return IntPtr.Zero;
+
+            // Consume both normal and system key messages, plus their translated
+            // character messages. This prevents VS command accelerators (including
+            // Alt-based menu accelerators) from firing while the capture box is focused.
+            if (message != WmKeyDown && message != WmKeyUp &&
+                message != WmSysKeyDown && message != WmSysKeyUp &&
+                message != WmChar && message != WmDeadChar &&
+                message != WmSysChar && message != WmSysDeadChar)
+            {
+                return IntPtr.Zero;
+            }
+
+            if (message == WmKeyDown || message == WmSysKeyDown)
+            {
+                var virtualKey = wParam.ToInt32();
+                _shortcutCapturePressedKeys.Add(virtualKey);
+                if (!IsShortcutModifier(virtualKey))
+                    CaptureShortcutKey(virtualKey);
+            }
+            else if (message == WmKeyUp || message == WmSysKeyUp)
+            {
+                _shortcutCapturePressedKeys.Remove(wParam.ToInt32());
+            }
+
+            handled = true;
+            return IntPtr.Zero;
+        }
+
+        private static bool IsShortcutModifier(int virtualKey)
+        {
+            return virtualKey == VkShift || virtualKey == VkControl || virtualKey == VkMenu ||
+                   virtualKey == VkLShift || virtualKey == VkRShift ||
+                   virtualKey == VkLControl || virtualKey == VkRControl ||
+                   virtualKey == VkLMenu || virtualKey == VkRMenu ||
+                   virtualKey == VkLWin || virtualKey == VkRWin;
+        }
+
+        private void CaptureShortcutKey(int virtualKey)
+        {
+            var parts = new List<string>();
+            if (IsAnyKeyDown(VkControl, VkLControl, VkRControl)) parts.Add("Ctrl");
+            if (IsAnyKeyDown(VkMenu, VkLMenu, VkRMenu)) parts.Add("Alt");
+            if (IsAnyKeyDown(VkShift, VkLShift, VkRShift)) parts.Add("Shift");
+            if (IsAnyKeyDown(VkLWin, VkRWin)) parts.Add("Win");
+
+            if (parts.Count == 0)
+            {
+                _capturedShortcut = string.Empty;
+                ShortcutCaptureTextBox.Text = "Hold Ctrl, Alt or Shift with a key";
+                return;
+            }
+
+            var key = KeyInterop.KeyFromVirtualKey(virtualKey);
             var keyName = (int)key >= (int)Key.D0 && (int)key <= (int)Key.D9
                 ? ((int)key - (int)Key.D0).ToString()
                 : key.ToString();
-            if (keyName.Length == 1) keyName = keyName.ToUpperInvariant();
+            if (string.IsNullOrWhiteSpace(keyName) || key == Key.None)
+                keyName = "VK_" + virtualKey.ToString("X2");
+            if (keyName.Length == 1)
+                keyName = keyName.ToUpperInvariant();
+
             parts.Add(keyName);
             _capturedShortcut = string.Join("+", parts);
             ShortcutCaptureTextBox.Text = _capturedShortcut;
+        }
+
+        private bool IsAnyKeyDown(params int[] virtualKeys)
+        {
+            return virtualKeys.Any(_shortcutCapturePressedKeys.Contains);
         }
 
         private void AddShortcutButton_Click(object sender, RoutedEventArgs e)
@@ -282,7 +407,8 @@ namespace SolutionBrowser.UI
 
                 package.AddOpenCommandBinding(scope, _capturedShortcut, removeConflicts);
                 _capturedShortcut = string.Empty;
-                ShortcutCaptureTextBox.Text = "Press a key combination...";
+                StopShortcutCapture();
+                ShortcutCaptureTextBox.Text = "Click to capture a key combination...";
                 RefreshShortcutDisplay();
                 StatusText.Text = "Shortcut added.";
             }

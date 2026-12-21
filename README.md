@@ -1,12 +1,17 @@
 # Solution Browser
 
+## v0.2.3 changes
+
+- Fixed shortcut capture being pre-empted by Visual Studio command accelerators. The capture field installs a temporary native message hook while it has keyboard focus, consuming key and system-key messages before normal Visual Studio command handling and recording the pressed combination.
+- The hook is removed immediately when keyboard focus leaves the capture field, the tool window is hidden/unloaded, or capture ends, so normal Visual Studio shortcuts resume outside the field.
+
 ## v0.2.2 changes
 
 - Fixed Recent Solutions history lookup. It now reads the current Visual Studio instance's registry-backed MRU categories through `UserRegistryRoot`, checking both Recent Projects and solution-file history, then showing existing `.sln` and `.slnx` entries in recent-first order.
 - Reads the active keyboard bindings for the Solution Browser command from `EnvDTE.Command.Bindings`, using the command set GUID and ID rather than displaying a hardcoded shortcut.
 - Removed the placeholder text about a future shortcut editor. Settings now shows the current binding(s) and the existing Visual Studio Keyboard options location for changing them.
 
-**v0.2.2 (Visual Studio 2026 VSIX)**
+**v0.2.3 (Visual Studio 2026 VSIX)**
 
 A dockable Visual Studio tool window that indexes one or more configured source roots and lists discovered `.sln` and `.slnx` files.
 
@@ -33,7 +38,7 @@ A dockable Visual Studio tool window that indexes one or more configured source 
 
 - Switch between Recent Solutions, Solution Browser, and Settings using the navigation tabs at the top of the tool window.
 - A new installation starts with `Ctrl+Alt+Shift+F5` as the default shortcut in Visual Studio's standard editor scope. The Settings page displays the command's current Visual Studio binding(s).
-- Users can customise the shortcut through **Tools > Options > Environment > Keyboard**. Visual Studio may give a more specific editor binding priority over a global binding.
+- Users can add and remove Solution Browser shortcuts directly in Settings, with configurable scope and collision handling. Visual Studio may give a more specific editor binding priority over a global binding.
 - Single left-click selects a solution; it does not open it.
 - Double left-click opens the solution in the current instance and hides Solution Browser.
 - Middle-click opens the solution in a new Visual Studio instance and leaves Solution Browser open.
@@ -76,7 +81,7 @@ Configured roots and preferences are stored in `%LOCALAPPDATA%\SolutionBrowser\s
 ## Version 0.2.2
 
 - Added in-window keyboard shortcut management.
-- Capture a shortcut by pressing its modifier keys and key together.
+- Click the capture field, then press the modifier keys and key together. Visual Studio shortcuts are suspended only while this field has focus; click elsewhere to resume them.
 - Select a Visual Studio keyboard scope (Global by default).
 - Detect conflicting bindings before assignment; Global checks every scope.
 - Confirming a conflict removes the conflicting binding(s) before assigning the shortcut.
